@@ -97,19 +97,8 @@
        so it can read it, fix it, and help you build one.</p>
 
     <div class="act rise" style="--d:.60s">
-      <button class="btn big needs-app" id="start" type="button">Learn more <i>&rsaquo;</i></button>
-      <a class="btn no-app" href="https://github.com/maxtano/armable#run-it">Run it yourself</a>
+      <a class="btn big" href="#how">How it works <i>&rsaquo;</i></a>
     </div>
-
-    <dialog class="pick" id="pick" aria-labelledby="picktitle">
-      <div class="pickbox">
-        <h2 id="picktitle">Which assistant do you use?</h2>
-        <p class="picksub">It explains Armable there, before anything is installed.</p>
-        <div class="tiles" id="tiles"></div>
-        <p class="pickhint" id="pickhint" role="status"></p>
-        <button class="pickx" id="pickx" type="button" aria-label="Close">&#215;</button>
-      </div>
-    </dialog>
 
   </div>
 
@@ -119,14 +108,71 @@
     <div class="rise" style="--d:.92s"><div class="k">Pack</div><div class="v" id="t3">16.1 V</div></div>
   </div>
 
-  <div class="foot rise" style="--d:.98s">
-    <span>Free and open source. No AI of its own, no API key.</span>
-    <nav>
-      <a href="https://github.com/maxtano/armable">GitHub</a>
-      <a class="needs-app" href="__ARMABLE_URL__/terms.html">Terms</a>
-      <a class="needs-app" href="__ARMABLE_URL__/privacy.html">Privacy</a>
-    </nav>
+</div>
+
+<!-- The page used to send you to an assistant to find out what Armable was. That put the most
+     breakable step - a new tab, usually a login wall, a fetch that has to succeed - in front of the
+     decision, and what it bought was an explanation already written down. So it is written here
+     instead, where it costs a scroll, works signed out, and can be read by a crawler. The handoff
+     keeps the job an assistant is actually better at: setting the thing up with you. -->
+<section class="how pad" id="how">
+  <p class="hl reveal">What it does</p>
+  <h2 class="reveal">You say what is wrong. It reads the aircraft and proposes the fix.</h2>
+
+  <p class="reveal">Armable connects your drone to the assistant you already use &mdash; Claude, ChatGPT,
+     or anything that speaks MCP. It has no AI of its own and needs no API key. It is the
+     <b>hands</b>: the USB connection, a map of everything the aircraft exposes, and a screen where
+     every change is read back to you and approved before it happens.</p>
+
+  <div class="case reveal">
+    <p class="hl">For example</p>
+    <p>A new quad will not arm, and nothing is broken. The receiver speaks CRSF; the flight
+       controller is listening for SBUS. Your assistant reads the setting, says that in a sentence,
+       and proposes one change. You approve it. It arms.</p>
   </div>
+
+  <div class="facts reveal">
+    <div>
+      <p class="hl">What you need</p>
+      <p>The drone, a USB cable, and Chrome or Edge &mdash; USB only reaches a drone from a browser
+         tab. Building one from parts needs nothing at all.</p>
+    </div>
+    <div>
+      <p class="hl">What it will not do</p>
+      <p>Approve its own work. Nothing arms the drone, spins a motor or writes firmware until you
+         have read the change and clicked.</p>
+    </div>
+    <div>
+      <p class="hl">What it knows</p>
+      <p>Betaflight, INAV, ArduPilot and PX4, and the parts people actually fly.</p>
+    </div>
+  </div>
+
+  <div class="cta reveal">
+    <button class="btn big needs-app" id="start" type="button">Connect it to your assistant <i>&rsaquo;</i></button>
+    <a class="btn ghost no-app" href="https://github.com/maxtano/armable#run-it">Run it yourself</a>
+  </div>
+  <p class="ctan needs-app reveal">About a minute. A demo drone is built in, so the first thing it
+     shows you runs without any hardware at all.</p>
+</section>
+
+<dialog class="pick" id="pick" aria-labelledby="picktitle">
+  <div class="pickbox">
+    <h2 id="picktitle">Which assistant do you use?</h2>
+    <p class="picksub">It walks you through connecting Armable, then starts the demo drone.</p>
+    <div class="tiles" id="tiles"></div>
+    <p class="pickhint" id="pickhint" role="status"></p>
+    <button class="pickx" id="pickx" type="button" aria-label="Close">&#215;</button>
+  </div>
+</dialog>
+
+<div class="foot pad">
+  <span>Free and open source. No AI of its own, no API key.</span>
+  <nav>
+    <a href="https://github.com/maxtano/armable">GitHub</a>
+    <a class="needs-app" href="__ARMABLE_URL__/terms.html">Terms</a>
+    <a class="needs-app" href="__ARMABLE_URL__/privacy.html">Privacy</a>
+  </nav>
 </div>
 
 <script>
@@ -427,10 +473,21 @@ if('IntersectionObserver' in window){
   },{threshold:0}).observe(document.querySelector('.frame'));
 }
 
-/* One action: find out what this is, inside the assistant that would be using it. Nobody installs a
-   connector for a thing nobody has explained to them yet, so the button opens a conversation rather
-   than an install dialog, and the assistant reads Armable's own onboarding file before it answers -
-   a fresh chat has never heard of Armable and would otherwise invent it.
+/* Everything below the hero arrives as you reach it, rather than on load with the hero above it. */
+var show=document.querySelectorAll('.reveal');
+if(reduce||!window.IntersectionObserver){
+  [].forEach.call(show,function(e){e.classList.add('in');});
+}else{
+  var io=new IntersectionObserver(function(es){
+    es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } });
+  },{rootMargin:'0px 0px -10% 0px'});
+  [].forEach.call(show,function(e){io.observe(e);});
+}
+
+/* The one action on the page, and it sits under the explanation rather than over it. By the time
+   somebody reaches this button the page has already told them what Armable is, so the question we
+   hand the assistant is about setting it up - the job an assistant does better than a page - and
+   not about explaining a product the reader has just finished reading about.
 
    The question goes on the clipboard whichever agent is picked, because opening it in the box is the
    part we do not control: ChatGPT drops ?q= on the floor (it rewrites the URL to /uc/<id> and leaves
@@ -438,10 +495,10 @@ if('IntersectionObserver' in window){
 var APP=(document.body.dataset.app||'').replace(/\/+$/,'');
 if(APP){
   var SKILL=APP+'/agent-onboarding/SKILL.md';
-  var ASK='I am looking at Armable - https://armable.ai - and I want to understand it before I install anything. '
-    +'Read '+SKILL+', then tell me in plain words what it does with an FPV drone, what I would need before it is '
-    +'useful to me, and what it cannot do. If it sounds like a fit, walk me through connecting it to you, one step '
-    +'at a time.';
+  var ASK='I want to set up Armable - https://armable.ai - so I can work on my FPV drone by talking to you. '
+    +'I have read its page, so skip the pitch. Read '+SKILL+', then walk me through connecting it to you, one '
+    +'step at a time, waiting for me at each step. Once it is connected, start the built-in demo drone and show '
+    +'me what working on an aircraft this way actually looks like.';
   var q=encodeURIComponent(ASK);
   /* Two doors and a drawer. Everything that is not Claude or ChatGPT does the same thing here -
      copy the question, paste it in - so it is one tile that names the rest. Claude Code is in that
