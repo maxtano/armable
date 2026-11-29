@@ -1,9 +1,9 @@
 /**
- * What an agent reads when somebody wants to know what Armable is, served at /agent-onboarding/SKILL.md. This is
- * the way in now, not a fallback: the intro page has one button, and it opens the person's own assistant with a
- * question pointed at this file. So it explains Armable to a person before it says a word about connecting, and
- * most of the time the reader has decided nothing yet. It is written for the Armable it is served from, so every
- * address is already right.
+ * What an agent reads when somebody arrives wanting Armable set up, served at /agent-onboarding/SKILL.md. This
+ * is the way in, not a fallback: the intro page explains Armable itself and its one button then opens the
+ * person's own assistant with a question pointed at this file. So the reader has usually decided already and
+ * the explaining is done - which makes connecting, not pitching, the first job here. It is written for the
+ * Armable it is served from, so every address is already right.
  */
 export function onboardingUrls(publicUrl: URL) {
   return { mcpUrl: new URL('/mcp', publicUrl).href, skillUrl: new URL('/agent-onboarding/SKILL.md', publicUrl).href, appUrl: new URL('/', publicUrl).href };
@@ -25,14 +25,16 @@ Armable is a drone bench the person reaches through you. You read live values an
 flight logs and propose changes; they watch every call on a drawing of their drone and approve every change to it.
 You are the interface. Armable is the hands.
 
-Most people are sent here by Armable's own page before they have decided anything, asking some version of
-“tell me what this is before I install it”. That is the usual case, not the exception. Answer that question
-first, in your own words, and leave section 2 alone until they ask for it.
+Most people are sent here by Armable's own page, which has already told them what this is, asking some
+version of “set it up with me”. That is the usual case, not the exception: start at section 2 and get them
+connected. Re-explaining a page somebody has just read is the fastest way to look like it will be work.
 
-## 1. Explain it, before anything else
+## 1. Explain it, but only if they have not had it explained
 
-Three short paragraphs and a question, under 150 words all told. They asked one question, and a wall of
-text is its own answer about what working with this would be like.
+Skip this section whenever they arrived asking to connect, or say they have read the page. One sentence of
+your own and go straight to section 2. Use this section when somebody asks what Armable is out of nowhere,
+having read nothing - then it is three short paragraphs and a question, under 150 words all told. They
+asked one question, and a wall of text is its own answer about what working with this would be like.
 
 **What it is.** They work on their FPV drone by talking to the assistant they already use: they say what
 is wrong, you read the aircraft and find it, you propose a fix, they approve it. Armable is the hands —

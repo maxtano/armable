@@ -33,12 +33,15 @@ describe('agent onboarding', () => {
     }
   });
 
-  it('explains Armable before it installs it, because that is why people arrive', async () => {
+  it('connects people instead of re-explaining the page they just read', async () => {
     const text = await (await fetch(`${app.base}/agent-onboarding/SKILL.md`)).text();
-    // The intro page has one button and it opens an assistant with a question, so the reader has
-    // usually decided nothing. Connecting is what happens after they say yes, not the opening move.
+    // The intro page explains Armable itself now, and its button asks for a walkthrough of the
+    // setup. An assistant that opens with the pitch is answering a question already answered.
+    expect(text).toContain('set it up with me');
+    expect(text).toContain('start at section 2');
+    expect(text).toContain('Skip this section whenever they arrived asking to connect');
+    // The explanation stays for whoever arrives cold, and stays ahead of the install steps.
     expect(text.indexOf('## 1. Explain it')).toBeLessThan(text.indexOf('## 2. Connect'));
-    expect(text).toContain('before they have decided anything');
     expect(text).toContain('it will not arm, because the receiver speaks CRSF');
     expect(text).toContain('What it cannot do');
     // The button it used to name is gone from the page; a document that still points at it sends
