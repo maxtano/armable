@@ -171,12 +171,70 @@ body:not([data-app=""]) .no-app { display: none; }
   /* Two sentences; balanced wrapping puts the break between them rather than inside the first. */
   .howbox h2{margin:0 0 .9rem;font-size:1.4rem;font-weight:500;letter-spacing:-.025em;
              line-height:1.15;text-wrap:balance}
-  .howp{margin:0 0 1rem;font-size:.92rem;line-height:1.6;color:var(--mut)}
-  .howbox b{color:var(--ink);font-weight:700}
-  /* The one worked example on the page. Marked in signal, because it is the live part. */
-  .case{border-left:2px solid var(--signal);background:rgba(255,255,255,.035);
-        padding:.8rem 1rem;margin:0 0 1.35rem}
-  .case p{margin:0;font-size:.88rem;line-height:1.6;color:var(--mut)}
+  /* ---------- the drawing ---------- */
+  /* One loop, five beats, two seconds each: will not arm / your agent reads it / one change,
+     proposed / you approve it / it arms. Every moving part runs the same 10s timeline and picks
+     its beat with a delay, so nothing has to be kept in step by script. */
+  .rig{display:block;width:100%;max-width:26rem;margin:.2rem auto 1.4rem;overflow:visible}
+  .rig text{text-anchor:middle;fill:var(--faint);font-family:var(--mono);
+            font-size:8.5px;letter-spacing:.12em}
+  /* backwards fill, or a part waits out its delay at full opacity before its beat has come. The
+     delays need the .rig in front of them too: they are longhand against a shorthand that resets
+     them, so the two have to be at the same specificity for source order to decide it. */
+  .rig .cap{font-family:inherit;font-size:13px;letter-spacing:-.01em;fill:var(--mut);
+            animation:rigcap 10s linear infinite backwards}
+  .rig .b2{animation-delay:2s}.rig .b3{animation-delay:4s}
+  .rig .b4{animation-delay:6s}.rig .b5{animation-delay:8s}
+  .rig .node rect{fill:rgba(255,255,255,.03);stroke:var(--rule)}
+  .rig .mk{fill:var(--mut)}
+  .rig .mk.cl{fill:var(--signal)}
+  .rig .craft{fill:none;stroke:var(--mut);stroke-width:1.6;stroke-linecap:round}
+  .rig .craft rect,.rig .craft circle{stroke-width:1.4}
+  .rig .wire{stroke:var(--rule);stroke-width:1.5}
+  .rig .rail{font-size:8px;letter-spacing:.24em}
+  .rig .lab{letter-spacing:.14em}
+  .rig .drop{stroke:var(--rule);stroke-width:1;stroke-dasharray:2 3;fill:none}
+
+  /* the proposal, and the tick that is yours to give */
+  .rig .card{animation:rigcard 10s linear infinite}
+  .rig .card>rect{fill:var(--graphite);stroke:var(--signal);stroke-width:1.2}
+  .rig .par{text-anchor:start;font-size:8.5px;letter-spacing:.04em}
+  .rig .val{text-anchor:start;font-size:12px;letter-spacing:.02em;fill:var(--ink)}
+  .rig .arr{fill:var(--signal)}
+  .rig .yes{animation:rigtick 10s linear infinite}
+  .rig .yes circle{fill:var(--signal)}
+  .rig .yes path{fill:none;stroke:var(--ground);stroke-width:2.2;
+                  stroke-linecap:round;stroke-linejoin:round}
+
+  /* what the aircraft says about itself, before and after */
+  .rig .chip rect{fill:rgba(255,255,255,.04);stroke:var(--rule)}
+  .rig .chip text{font-size:9px;letter-spacing:.1em}
+  .rig .chip.red{animation:rigred 10s linear infinite}
+  .rig .chip.red text{fill:var(--signal)}
+  .rig .chip.green{animation:riggreen 10s linear infinite}
+  .rig .chip.green text{fill:var(--live)}
+  .rig .chip.green rect{stroke:var(--live)}
+
+  .rig .dot{fill:var(--signal)}
+  .rig .dot.read{animation:rigread 10s linear infinite 2s backwards}
+  .rig .dot.arm{animation:rigarm 10s linear infinite 8s backwards}
+
+  @keyframes rigcap{0%{opacity:0}4%{opacity:1}16%{opacity:1}20%,100%{opacity:0}}
+  @keyframes rigread{0%{opacity:0;transform:translateX(160px)}4%{opacity:1}
+                     15%{opacity:1;transform:translateX(0)}18%{opacity:0;transform:translateX(0)}
+                     100%{opacity:0;transform:translateX(160px)}}
+  @keyframes rigarm{0%{opacity:0;transform:translateX(0)}4%{opacity:1}
+                    15%{opacity:1;transform:translateX(160px)}18%{opacity:0;transform:translateX(160px)}
+                    100%{opacity:0;transform:translateX(0)}}
+  @keyframes rigcard{0%,40%{opacity:0;transform:translateY(5px)}45%,76%{opacity:1;transform:none}
+                     80%{opacity:0;transform:none}100%{opacity:0;transform:translateY(5px)}}
+  @keyframes rigtick{0%,64%{opacity:0}68%,78%{opacity:1}81%,100%{opacity:0}}
+  @keyframes rigred{0%{opacity:0}3%,78%{opacity:1}82%,100%{opacity:0}}
+  @keyframes riggreen{0%,79%{opacity:0}84%,97%{opacity:1}100%{opacity:0}}
+  /* Opening the dialog puts the story back at the first beat rather than wherever the loop had
+     got to; the script drops this class on the next frame. */
+  .rig.off .cap,.rig.off .dot,.rig.off .card,.rig.off .yes,.rig.off .chip{animation:none}
+
   /* The prompt, shown as what it is: text to take away. Monospace because it is going into a chat
      box verbatim, and wrapped rather than scrolled - a horizontal scrollbar hides half of a thing
      whose whole job is to be read before it is trusted. */
@@ -215,6 +273,12 @@ body:not([data-app=""]) .no-app { display: none; }
     .btn:hover,.btn:hover i{transform:none}
     .tel .v.set{opacity:1;transform:none}
     .howbox{animation:none}
+    /* The story as one frame: the proposal on screen, approved, and the aircraft still saying no.
+       Important, and meant: a running animation beats an ordinary declaration, and the rules that
+       start these are more specific than any blanket selector that would switch them all off. */
+    .rig *{animation:none!important}
+    .rig .cap,.rig .dot,.rig .chip.green{opacity:0}
+    .rig .b3,.rig .card,.rig .yes,.rig .chip.red{opacity:1}
   }
 
 /* Says where Armable lives. Not a control: the one action is the button below it. */
