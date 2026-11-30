@@ -168,14 +168,11 @@ body:not([data-app=""]) .no-app { display: none; }
   @keyframes howin{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
   .howbox .hl{font-family:var(--mono);font-size:.58rem;letter-spacing:.2em;text-transform:uppercase;
               color:var(--faint);margin:0 0 .6rem}
-  /* Two sentences; balanced wrapping puts the break between them rather than inside the first. */
-  .howbox h2{margin:0 0 .9rem;font-size:1.4rem;font-weight:500;letter-spacing:-.025em;
-             line-height:1.15;text-wrap:balance}
   /* ---------- the drawing ---------- */
   /* One loop, five beats, two seconds each: will not arm / your agent reads it / one change,
      proposed / you approve it / it arms. Every moving part runs the same 10s timeline and picks
      its beat with a delay, so nothing has to be kept in step by script. */
-  .rig{display:block;width:100%;max-width:26rem;margin:.2rem auto 1.4rem;overflow:visible}
+  .rig{display:block;width:100%;max-width:26rem;margin:.1rem auto 1rem;overflow:visible}
   .rig text{text-anchor:middle;fill:var(--faint);font-family:var(--mono);
             font-size:8.5px;letter-spacing:.12em}
   /* backwards fill, or a part waits out its delay at full opacity before its beat has come. The
@@ -192,6 +189,7 @@ body:not([data-app=""]) .no-app { display: none; }
   .rig .craft rect,.rig .craft circle{stroke-width:1.4}
   .rig .wire{stroke:var(--rule);stroke-width:1.5}
   .rig .rail{font-size:8px;letter-spacing:.24em}
+  .rig .proto{font-size:6.5px;letter-spacing:.18em;fill:var(--faint);opacity:.75}
   .rig .lab{letter-spacing:.14em}
   .rig .drop{stroke:var(--rule);stroke-width:1;stroke-dasharray:2 3;fill:none}
 
@@ -235,6 +233,20 @@ body:not([data-app=""]) .no-app { display: none; }
      got to; the script drops this class on the next frame. */
   .rig.off .cap,.rig.off .dot,.rig.off .card,.rig.off .yes,.rig.off .chip{animation:none}
 
+  /* The line under the heading, and the specifics under the drawing. The drawing says what the
+     shape of the thing is; these say what it actually reaches, which is the question anybody who
+     has flashed a flight controller asks next. Rows of terms rather than sentences, because that
+     is how the answer is read - scanned for the one name you came to look for. */
+  .howl{margin:0 0 .9rem;font-size:.92rem;line-height:1.55;color:var(--mut)}
+  .spec{display:grid;gap:1px;background:var(--rule);margin:0 0 1.1rem;
+        border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+  .spec>div{background:var(--graphite);display:grid;grid-template-columns:4.4rem 1fr;
+            align-items:start;gap:.7rem;padding:.55rem 0}
+  .spec dt{font-family:var(--mono);font-size:.56rem;letter-spacing:.2em;text-transform:uppercase;
+           color:var(--faint);padding-top:.2rem}
+  .spec dd{margin:0;font-size:.78rem;line-height:1.55;color:var(--mut)}
+  .spec b{color:var(--ink);font-weight:600}
+
   /* The prompt, shown as what it is: text to take away. Monospace because it is going into a chat
      box verbatim, and wrapped rather than scrolled - a horizontal scrollbar hides half of a thing
      whose whole job is to be read before it is trusted. */
@@ -251,9 +263,13 @@ body:not([data-app=""]) .no-app { display: none; }
         place-items:center;border-radius:8px;text-decoration:none;
         font-size:1.3rem;line-height:1;color:var(--faint)}
   .howx:hover{color:var(--ink);background:rgba(255,255,255,.07)}
+  /* A phone is the one place this is tight: the same rows, a little less air around them. */
   @media(max-width:480px){
     .howbox{padding:1.35rem 1.15rem 1.1rem}
-    .howbox h2{font-size:1.25rem}
+    .howl{font-size:.88rem;margin:0 0 .75rem}
+    .rig{margin:0 auto .8rem}
+    .spec>div{grid-template-columns:3.9rem 1fr;gap:.55rem;padding:.45rem 0}
+    .spec dd{font-size:.75rem}
   }
 
   @media(min-width:800px){
