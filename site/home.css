@@ -5,7 +5,7 @@
 /* The deploy workflow leaves data-app empty when there is no hosted app to send people to. */
 body[data-app=""] .needs-app { display: none; }
 body:not([data-app=""]) .no-app { display: none; }
-/* The logo marks are defined once and used twice: in the pill, and on the chooser's tiles. */
+/* The logo marks, drawn once and referenced by the pill. */
 .sprite { display: none; }
 
   /* E - defence-hardware register. Square, near-black, enormous type, almost no words.
@@ -123,46 +123,6 @@ body:not([data-app=""]) .no-app { display: none; }
        font-family:inherit;font-size:.82rem;color:var(--mut);text-decoration:underline;
        text-underline-offset:3px;text-decoration-color:var(--rule)}
   .lnk:hover{color:var(--ink);text-decoration-color:currentColor}
-  /* The chooser is a modal: picking an assistant is the one decision on this page, and under the
-     button it competed with the headline for attention and with the fold for room. The dialog fills
-     the viewport and draws the panel inside it, so a click landing on the dialog itself landed on
-     the backdrop - clicks on the panel never get this far. */
-  .pick{border:0;padding:0;margin:0;background:none;max-width:none;max-height:none;
-        width:100%;height:100%;overflow:visible;place-items:center;color:var(--ink)}
-  .pick[open]{display:grid}
-  .pick::backdrop{background:rgba(4,4,6,.74);backdrop-filter:blur(4px)}
-  /* A phone held sideways has less height than this panel wants. It scrolls itself rather than
-     running off the screen - the one place on this page where scrolling is the right answer. */
-  .pickbox{position:relative;width:min(30rem,calc(100vw - 2rem));background:var(--graphite);
-           max-height:calc(100svh - 2rem);overflow:auto;overscroll-behavior:contain;
-           border:1px solid var(--rule);border-radius:16px;padding:1.5rem 1.4rem 1.2rem;
-           display:grid;gap:.5rem;box-shadow:0 30px 80px rgba(0,0,0,.6);
-           animation:pickin .32s var(--ease) both}
-  @keyframes pickin{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
-  .pickbox h2{margin:0;font-size:1.12rem;font-weight:800;letter-spacing:-.01em}
-  .picksub{margin:0 0 .35rem;font-size:.82rem;line-height:1.5;color:var(--mut)}
-  .tiles{display:grid;gap:.5rem}
-  .tile{display:grid;grid-template-columns:22px 1fr;grid-template-rows:auto auto;
-        gap:.1rem .6rem;align-items:center;text-align:left;font-family:inherit;cursor:pointer;
-        text-decoration:none;
-        background:rgba(255,255,255,.035);border:1px solid var(--rule);border-radius:12px;
-        padding:.8rem .85rem;color:var(--ink);transition:border-color .2s ease,background .2s ease}
-  .tile:hover{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.3)}
-  .tmark{grid-row:1 / span 2;width:22px;height:22px;fill:currentColor;opacity:.85}
-  .tmark.cl{fill:var(--signal);opacity:1}
-  .tmark.tm{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-  .tname{font-size:.9rem;font-weight:700}
-  .tsub{font-size:.72rem;line-height:1.35;color:var(--faint)}
-  /* Reserved from the start, so a chosen assistant does not resize the dialog under the cursor. */
-  .pickhint{margin:.25rem 0 0;font-size:.76rem;line-height:1.4;color:var(--faint);min-height:2.1rem}
-  .pickx{position:absolute;top:.55rem;right:.6rem;width:34px;height:34px;display:grid;
-         place-items:center;background:none;border:0;border-radius:8px;cursor:pointer;
-         font-family:inherit;font-size:1.3rem;line-height:1;color:var(--faint)}
-  .pickx:hover{color:var(--ink);background:rgba(255,255,255,.07)}
-  @media(max-width:480px){
-    .pickbox{padding:1.3rem 1.1rem 1rem}
-  }
-
   .tel{position:relative;z-index:3;display:flex;border-top:1px solid var(--rule);overflow-x:auto;scrollbar-width:none}
   .tel::-webkit-scrollbar{display:none}
   .tel>div{flex:1 0 auto;min-width:33%;padding:.7rem .9rem .8rem;border-right:1px solid var(--rule)}
@@ -178,6 +138,9 @@ body:not([data-app=""]) .no-app { display: none; }
   .foot{position:relative;z-index:3;max-width:64rem;margin:0 auto;
         display:flex;flex-wrap:wrap;align-items:center;
         justify-content:space-between;gap:.5rem 1.2rem;padding:.75rem 0 .9rem;
+        /* .pad sets the gutter in longhand and this shorthand runs later, so it has to be put
+           back by hand - without it the footer sits flush against the edge of a phone. */
+        padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
         font-size:.72rem;color:var(--faint);border-top:1px solid var(--rule)}
   .foot nav{display:flex;gap:1rem}
   .foot a{color:var(--faint);text-decoration:none}
@@ -186,33 +149,29 @@ body:not([data-app=""]) .no-app { display: none; }
   /* ---------- what it does ---------- */
   /* The hero is a poster and the reader has to scroll past it, so this is where the page
      actually says what Armable is. Measured in a reading width, not the hero's full bleed. */
-  .how{position:relative;z-index:3;max-width:64rem;margin:0 auto;padding:4.5rem 0 3.5rem;scroll-margin-top:1rem}
+  .how{position:relative;z-index:3;max-width:64rem;margin:0 auto;padding:4.5rem 0 3.5rem;
+       scroll-margin-top:1rem;
+       /* same as the footer: the shorthand above would otherwise drop .pad's gutter */
+       padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
   .how .hl{font-family:var(--mono);font-size:.58rem;letter-spacing:.2em;text-transform:uppercase;
            color:var(--faint);margin:0 0 .7rem}
   .how h2{font-size:clamp(1.5rem,4.2vw,2.3rem);font-weight:500;letter-spacing:-.03em;
           line-height:1.1;margin:0 0 1.5rem;max-width:24ch}
   .how>p{margin:0 0 1.8rem;font-size:1rem;line-height:1.65;color:var(--mut);max-width:42rem}
   .how b{color:var(--ink);font-weight:700}
-  /* The one worked example on the page. Marked in signal, because it is the live part. */
-  .case{border-left:2px solid var(--signal);background:var(--graphite);
-        padding:1.1rem 1.2rem;margin:0 0 2.2rem;max-width:42rem}
-  .case p:last-child{margin:0;font-size:.95rem;line-height:1.6;color:var(--mut)}
-  /* Hairlines, not boxes: the 1px gap over the rule colour is the border. */
-  .facts{display:grid;gap:1px;background:var(--rule);
-         border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin:0 0 2.4rem}
-  .facts>div{background:var(--ground);padding:1.15rem 0}
-  .facts p:last-child{margin:0;font-size:.88rem;line-height:1.55;color:var(--mut)}
-  .cta{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem}
-  /* Its own block under the buttons, not a flex item beside them: a max-width on a flex item is
-     the width it uses, so it never reached the basis that would have wrapped it to its own line. */
-  .ctan{margin:.9rem 0 0;font-size:.8rem;line-height:1.5;color:var(--faint);max-width:36rem}
-  .btn.ghost{background:none;color:var(--ink);border:1px solid var(--rule)}
-  .btn.ghost:hover{border-color:rgba(255,255,255,.42)}
-  @media(min-width:760px){
-    .facts{grid-template-columns:repeat(3,1fr)}
-    .facts>div{padding:1.15rem 1.2rem}
-    .facts>div:first-child{padding-left:0}
-  }
+  /* The prompt, shown as what it is: text to take away. Monospace because it is going into a
+     chat box verbatim, and wrapped rather than scrolled - a horizontal scrollbar hides half of a
+     thing whose whole job is to be read before it is trusted. */
+  .ask{background:var(--graphite);border:1px solid var(--rule);border-left:2px solid var(--signal);
+       padding:1.1rem 1.2rem;margin:0 0 1.4rem;max-width:42rem}
+  .ask pre{margin:0 0 1rem;font-family:var(--mono);font-size:.82rem;line-height:1.6;
+           color:var(--ink);white-space:pre-wrap;word-break:break-word}
+  .askr{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .9rem}
+  /* Empty until the click, and the row is one line tall either way, so saying so moves nothing. */
+  .askn{font-size:.78rem;line-height:1.4;color:var(--faint)}
+  .how>p.ctan{margin:0 0 .9rem;font-size:.88rem;line-height:1.65;color:var(--mut);max-width:42rem}
+  .how>p.ctan a{color:var(--ink)}
+  .how>p.ctan a:hover{color:var(--ink)}
 
   /* Each one arrives as it is reached. The script adds .in; with no observer, or with motion
      turned down, it adds .in to all of them at once and nothing here ever runs. */
@@ -236,8 +195,6 @@ body:not([data-app=""]) .no-app { display: none; }
     .btn,.btn i,.top a,.tel .v{transition:none}
     .btn:hover,.btn:hover i{transform:none}
     .tel .v.set{opacity:1;transform:none}
-    .pickbox{animation:none}
-    .tile{transition:none}
     .reveal{opacity:1;transform:none;transition:none}
   }
 

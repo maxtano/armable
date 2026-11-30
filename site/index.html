@@ -110,61 +110,33 @@
 
 </div>
 
-<!-- The page used to send you to an assistant to find out what Armable was. That put the most
-     breakable step - a new tab, usually a login wall, a fetch that has to succeed - in front of the
-     decision, and what it bought was an explanation already written down. So it is written here
-     instead, where it costs a scroll, works signed out, and can be read by a crawler. The handoff
-     keeps the job an assistant is actually better at: setting the thing up with you. -->
+<!-- Short on purpose. The hero has already said what this is; a second, longer telling of it was
+     the thing nobody read. What stood here was three paragraphs, a worked example and a grid of
+     facts, under a button that opened a chooser - Claude, ChatGPT, everything else - and each of
+     those doors led somewhere we do not control: ChatGPT drops ?q= on the floor, claude.ai wants a
+     login first, and no page can ask the browser whether a desktop app is installed. A paste works
+     in all of them. So the one action is the prompt itself, written into the page where a crawler
+     and a signed-out reader can both see it. -->
 <section class="how pad" id="how">
-  <p class="hl reveal">What it does</p>
-  <h2 class="reveal">You say what is wrong. It reads the aircraft and proposes the fix.</h2>
+  <p class="hl reveal">How it works</p>
+  <h2 class="reveal">Paste this into Claude, ChatGPT, or anything with MCP.</h2>
 
-  <p class="reveal">Armable connects your drone to the assistant you already use &mdash; Claude, ChatGPT,
-     or anything that speaks MCP. It has no AI of its own and needs no API key. It is the
-     <b>hands</b>: the USB connection, a map of everything the aircraft exposes, and a screen where
-     every change is read back to you and approved before it happens.</p>
+  <p class="ctan no-app reveal">This copy of the page has no hosted app behind it, so there is no
+     prompt to paste. <a href="https://github.com/maxtano/armable#run-it">Run Armable yourself</a>.</p>
 
-  <div class="case reveal">
-    <p class="hl">For example</p>
-    <p>A new quad will not arm, and nothing is broken. The receiver speaks CRSF; the flight
-       controller is listening for SBUS. Your assistant reads the setting, says that in a sentence,
-       and proposes one change. You approve it. It arms.</p>
-  </div>
-
-  <div class="facts reveal">
-    <div>
-      <p class="hl">What you need</p>
-      <p>The drone, a USB cable, and Chrome or Edge &mdash; USB only reaches a drone from a browser
-         tab. Building one from parts needs nothing at all.</p>
-    </div>
-    <div>
-      <p class="hl">What it will not do</p>
-      <p>Approve its own work. Nothing arms the drone, spins a motor or writes firmware until you
-         have read the change and clicked.</p>
-    </div>
-    <div>
-      <p class="hl">What it knows</p>
-      <p>Betaflight, INAV, ArduPilot and PX4, and the parts people actually fly.</p>
+  <div class="ask needs-app reveal">
+    <pre id="askt">Set up Armable so you can work on my FPV drone with me. I have read its page, so skip the pitch: read __ARMABLE_URL__/agent-onboarding/SKILL.md, connect it to you one step at a time, then start the built-in demo drone and show me what it looks like.</pre>
+    <div class="askr">
+      <button class="btn" id="start" type="button">Copy the prompt</button>
+      <span class="askn" id="askn" role="status"></span>
     </div>
   </div>
 
-  <div class="cta reveal">
-    <button class="btn big needs-app" id="start" type="button">Connect it to your assistant <i>&rsaquo;</i></button>
-    <a class="btn ghost no-app" href="https://github.com/maxtano/armable#run-it">Run it yourself</a>
-  </div>
-  <p class="ctan needs-app reveal">About a minute. A demo drone is built in, so the first thing it
-     shows you runs without any hardware at all.</p>
+  <p class="ctan reveal">It reads the guide, connects itself, then starts a demo drone &mdash; no
+     hardware needed. Armable is the <b>hands</b>: USB to the aircraft, and a screen where you
+     approve every change. Chrome or Edge.
+     <a href="https://github.com/maxtano/armable#run-it">Run it yourself</a>.</p>
 </section>
-
-<dialog class="pick" id="pick" aria-labelledby="picktitle">
-  <div class="pickbox">
-    <h2 id="picktitle">Which assistant do you use?</h2>
-    <p class="picksub">It walks you through connecting Armable, then starts the demo drone.</p>
-    <div class="tiles" id="tiles"></div>
-    <p class="pickhint" id="pickhint" role="status"></p>
-    <button class="pickx" id="pickx" type="button" aria-label="Close">&#215;</button>
-  </div>
-</dialog>
 
 <div class="foot pad">
   <span>Free and open source. No AI of its own, no API key.</span>
@@ -484,75 +456,29 @@ if(reduce||!window.IntersectionObserver){
   [].forEach.call(show,function(e){io.observe(e);});
 }
 
-/* The one action on the page, and it sits under the explanation rather than over it. By the time
-   somebody reaches this button the page has already told them what Armable is, so the question we
-   hand the assistant is about setting it up - the job an assistant does better than a page - and
-   not about explaining a product the reader has just finished reading about.
-
-   The question goes on the clipboard whichever agent is picked, because opening it in the box is the
-   part we do not control: ChatGPT drops ?q= on the floor (it rewrites the URL to /uc/<id> and leaves
-   the composer empty), and Claude's own behaviour here has changed before. Pasting always works. */
-var APP=(document.body.dataset.app||'').replace(/\/+$/,'');
-if(APP){
-  var SKILL=APP+'/agent-onboarding/SKILL.md';
-  var ASK='I want to set up Armable - https://armable.ai - so I can work on my FPV drone by talking to you. '
-    +'I have read its page, so skip the pitch. Read '+SKILL+', then walk me through connecting it to you, one '
-    +'step at a time, waiting for me at each step. Once it is connected, start the built-in demo drone and show '
-    +'me what working on an aircraft this way actually looks like.';
-  var q=encodeURIComponent(ASK);
-  /* Two doors and a drawer. Everything that is not Claude or ChatGPT does the same thing here -
-     copy the question, paste it in - so it is one tile that names the rest. Claude Code is in that
-     tile and not beside Claude: to somebody who has never heard of Armable the two names read as
-     one product with a word added, and choosing between them is not a question they can answer. */
-  var AGENTS=[
-    {name:'Claude',mark:'claude',cls:'cl',sub:'Opens a new chat at claude.ai',
-     href:'https://claude.ai/new?q='+q,
-     note:'Opening a new chat in Claude. The question is on your clipboard too.'},
-    {name:'ChatGPT',mark:'openai',sub:'Opens ChatGPT - paste the question in',
-     href:'https://chatgpt.com/?q='+q,
-     note:'Opening ChatGPT. Paste the question - it is on your clipboard.'},
-    {name:'Any other agent',mark:'bot',sub:'Claude Code, Cursor, VS Code, anything with MCP',
-     note:'Question copied. Paste it into your assistant and send it.'}
-  ];
-  var start=document.getElementById('start'),box=document.getElementById('pick'),
-      tiles=document.getElementById('tiles'),hint=document.getElementById('pickhint'),
-      shut=document.getElementById('pickx');
-  if(start&&box&&tiles&&hint){
-    AGENTS.forEach(function(a){
-      /* A real link for the two that lead somewhere, so the browser does the navigating: a new tab,
-         this page left where it was, and cmd-click and the rest still behaving. What stood here
-         raced the browser instead - it asked for a claude:// deep link and, a second and a bit
-         later, gave up and followed the web address, so the "Open in Claude?" prompt was still on
-         screen when the page walked out from under it, and the app, handed the question by the
-         scheme, dropped it into whatever chat was already open. Nothing can ask the browser whether
-         a scheme is registered, so there was never an honest moment to stop waiting. */
-      var b=document.createElement(a.href?'a':'button');
-      if(a.href){ b.href=a.href; b.target='_blank'; b.rel='noopener'; } else b.type='button';
-      b.className='tile';
-      b.innerHTML='<svg class="tmark '+(a.cls||'')+'" viewBox="0 0 24 24" aria-hidden="true">'
-        +'<use href="#m-'+a.mark+'" /></svg>'
-        +'<span class="tname"></span><span class="tsub"></span>';
-      b.querySelector('.tname').textContent=a.name;
-      b.querySelector('.tsub').textContent=a.sub;
-      b.addEventListener('click',function(){
-        if(navigator.clipboard&&navigator.clipboard.writeText)
-          navigator.clipboard.writeText(ASK).catch(function(){});
-        /* Two lines of reserved space; a third would resize the dialog under the cursor. */
-        hint.textContent=a.note;
-      });
-      tiles.appendChild(b);
-    });
-    var close=function(){ hint.textContent=''; if(box.close)box.close(); else box.removeAttribute('open'); };
-    start.addEventListener('click',function(){
-      if(box.showModal)box.showModal(); else box.setAttribute('open','');
-      if(tiles.firstChild)tiles.firstChild.focus({preventScroll:true});
-    });
-    if(shut)shut.addEventListener('click',close);
-    /* The dialog fills the viewport and the panel is drawn inside it, so a click that lands on the
-       element itself landed on the backdrop. Clicks on the panel stop before they get here. */
-    box.addEventListener('click',function(e){ if(e.target===box)close(); });
-    box.addEventListener('close',function(){ hint.textContent=''; start.focus({preventScroll:true}); });
-  }
+/* The one action on the page is a paste. Every agent takes one, which is more than can be said for
+   any link: ChatGPT rewrites ?q= away, claude.ai asks for a login first, and nothing a page can run
+   will tell it whether a desktop app is installed. The prompt is written into the HTML rather than
+   built here, so it is there with JavaScript off and a crawler can read it; this only copies it. */
+var askt=document.getElementById('askt'),copy=document.getElementById('start'),
+    said=document.getElementById('askn');
+if(askt&&copy&&said){
+  copy.addEventListener('click',function(){
+    var text=askt.textContent.replace(/\s+/g,' ').trim(),ok=function(){
+      said.textContent='Copied. Paste it into your agent and send it.';
+    };
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(ok,function(){ pick(); });
+    } else pick();
+    /* No clipboard permission, or no clipboard API: select it so the next keystroke copies it. */
+    function pick(){
+      try{
+        var r=document.createRange();r.selectNodeContents(askt);
+        var sel=getSelection();sel.removeAllRanges();sel.addRange(r);
+        said.textContent='Selected - press '+(/Mac/.test(navigator.platform)?'\u2318':'Ctrl')+'C to copy.';
+      }catch(e){ said.textContent='Select the prompt above and copy it.'; }
+    }
+  });
 }
 })();
 </script>
