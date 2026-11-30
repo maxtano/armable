@@ -126,6 +126,8 @@
     <a class="howx" id="howx" href="#" aria-label="Close">&#215;</a>
 
     <p class="hl">How it works</p>
+    <p class="howl">Betaflight, INAV, ArduPilot and PX4 &mdash; read and written by your agent,
+       over USB.</p>
 
     <!-- The explanation, drawn instead of written. It used to be three paragraphs and a worked
          example; it is the same story - will not arm, agent reads it, one change proposed, you
@@ -149,7 +151,8 @@
 
       <!-- the wire, and what is on each end of it -->
       <path class="wire" d="M90 86 H250" />
-      <text class="rail" x="170" y="104">ARMABLE</text>
+      <text class="rail" x="170" y="102">ARMABLE</text>
+      <text class="proto" x="170" y="114">MSP &#183; MAVLINK</text>
 
       <g class="node"><rect x="6" y="58" width="84" height="56" rx="10" /></g>
       <use class="mk cl" href="#m-claude" x="23" y="79" width="14" height="14" />
@@ -182,6 +185,15 @@
       <text class="cap b4" x="170" y="170">you approve it</text>
       <text class="cap b5" x="170" y="170">it arms</text>
     </svg>
+
+    <dl class="spec">
+      <div><dt>Stacks</dt><dd><b>Betaflight</b> &#183; <b>INAV</b> &#183; <b>ArduPilot</b> &#183; <b>PX4</b>, from a
+        quad to a plane</dd></div>
+      <div><dt>Link</dt><dd>USB out of the browser tab &#183; <b>MSP</b> &#183; <b>MAVLink</b> &#183; 4-way
+        passthrough &#183; DFU</dd></div>
+      <div><dt>Reach</dt><dd>every parameter &#183; live telemetry and arming blocks &#183; motors and
+        ESCs &#183; receiver, OSD and VTX &#183; blackbox logs &#183; firmware flash</dd></div>
+    </dl>
 
     <p class="hl">Get started</p>
 
