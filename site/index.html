@@ -110,33 +110,51 @@
 
 </div>
 
-<!-- Short on purpose. The hero has already said what this is; a second, longer telling of it was
-     the thing nobody read. What stood here was three paragraphs, a worked example and a grid of
-     facts, under a button that opened a chooser - Claude, ChatGPT, everything else - and each of
-     those doors led somewhere we do not control: ChatGPT drops ?q= on the floor, claude.ai wants a
-     login first, and no page can ask the browser whether a desktop app is installed. A paste works
-     in all of them. So the one action is the prompt itself, written into the page where a crawler
-     and a signed-out reader can both see it. -->
-<section class="how pad" id="how">
-  <p class="hl reveal">How it works</p>
-  <h2 class="reveal">Paste this into Claude, ChatGPT, or anything with MCP.</h2>
+<!-- The explanation is a modal, not a section below the fold. A scroll made the page tell its
+     story twice - once as a poster, once as prose nobody read - and put the one action at the end
+     of it. Here the hero asks a question and the box answers it: what Armable is, one case of it
+     working, and the prompt that starts it, all in the same frame as the decision.
 
-  <p class="ctan no-app reveal">This copy of the page has no hosted app behind it, so there is no
-     prompt to paste. <a href="https://github.com/maxtano/armable#run-it">Run Armable yourself</a>.</p>
+     The prompt is written into the HTML rather than built in script, so it is there with
+     JavaScript off and a crawler can read it. It is a paste rather than a link to an assistant
+     because the links are the part we do not control: ChatGPT rewrites ?q= away, claude.ai asks
+     for a login first, and nothing a page can run will tell it whether a desktop app is installed.
 
-  <div class="ask needs-app reveal">
-    <pre id="askt">Set up Armable so you can work on my FPV drone with me. I have read its page, so skip the pitch: read __ARMABLE_URL__/agent-onboarding/SKILL.md, connect it to you one step at a time, then start the built-in demo drone and show me what it looks like.</pre>
-    <div class="askr">
-      <button class="btn" id="start" type="button">Copy the prompt</button>
-      <span class="askn" id="askn" role="status"></span>
+     The dialog is opened from a real anchor, so with no JavaScript at all :target still shows it. -->
+<dialog class="how" id="how" aria-labelledby="howtitle">
+  <div class="howbox">
+    <a class="howx" id="howx" href="#" aria-label="Close">&#215;</a>
+
+    <p class="hl">How it works</p>
+    <h2 id="howtitle">Armable is the hands. Your agent is the head.</h2>
+
+    <p class="howp">It plugs your drone into Claude, ChatGPT or anything that speaks MCP, over USB
+       from this browser. It shows them everything the aircraft exposes, and reads every change
+       back to you before it happens. <b>No AI of its own, no API key.</b></p>
+
+    <div class="case">
+      <p>Your quad will not arm, and nothing is broken. The receiver speaks CRSF; the flight
+         controller wants SBUS. Your agent reads it, says so in a sentence, and proposes one
+         change. You approve it. It arms.</p>
     </div>
-  </div>
 
-  <p class="ctan reveal">It reads the guide, connects itself, then starts a demo drone &mdash; no
-     hardware needed. Armable is the <b>hands</b>: USB to the aircraft, and a screen where you
-     approve every change. Chrome or Edge.
-     <a href="https://github.com/maxtano/armable#run-it">Run it yourself</a>.</p>
-</section>
+    <p class="hl">Get started</p>
+
+    <div class="ask needs-app">
+      <pre id="askt">Set up Armable so you can work on my FPV drone with me. I have read its page, so skip the pitch: read __ARMABLE_URL__/agent-onboarding/SKILL.md, connect it to you one step at a time, then start the built-in demo drone and show me what it looks like.</pre>
+      <div class="askr">
+        <button class="btn" id="start" type="button">Copy the prompt</button>
+        <span class="askn" id="askn" role="status">Then paste it into your agent.</span>
+      </div>
+    </div>
+
+    <p class="hown needs-app">A demo drone is built in, so the first thing it shows you needs no
+       hardware. For your own: a USB cable and Chrome or Edge.
+       <a href="https://github.com/maxtano/armable#run-it">Run it yourself</a></p>
+    <p class="hown no-app">This copy of the page has no hosted app behind it.
+       <a href="https://github.com/maxtano/armable#run-it">Run Armable yourself</a></p>
+  </div>
+</dialog>
 
 <div class="foot pad">
   <span>Free and open source. No AI of its own, no API key.</span>
@@ -445,39 +463,55 @@ if('IntersectionObserver' in window){
   },{threshold:0}).observe(document.querySelector('.frame'));
 }
 
-/* Everything below the hero arrives as you reach it, rather than on load with the hero above it. */
-var show=document.querySelectorAll('.reveal');
-if(reduce||!window.IntersectionObserver){
-  [].forEach.call(show,function(e){e.classList.add('in');});
-}else{
-  var io=new IntersectionObserver(function(es){
-    es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } });
-  },{rootMargin:'0px 0px -10% 0px'});
-  [].forEach.call(show,function(e){io.observe(e);});
+/* The hero's one button opens the explanation. It stays an anchor in the markup - without
+   JavaScript :target still shows the dialog - and this upgrades it to a real modal, which brings
+   focus trapping, Escape and the inert page with it. */
+var how=document.getElementById('how'),trig=document.querySelector('.act a[href="#how"]'),
+    shut=document.getElementById('howx');
+if(how&&trig&&how.showModal){
+  var close=function(e){
+    if(e)e.preventDefault();
+    how.close();
+    /* The anchor put #how in the address bar; take it back out so a reload does not reopen it. */
+    if(location.hash==='#how')history.replaceState(null,'',location.pathname+location.search);
+  };
+  trig.addEventListener('click',function(e){
+    e.preventDefault();
+    how.showModal();
+  });
+  shut.addEventListener('click',close);
+  /* The dialog fills the viewport and draws the panel inside it, so a click that reaches the
+     element itself landed outside the panel. Clicks on the panel stop before they get here. */
+  how.addEventListener('click',function(e){ if(e.target===how)close(); });
+  how.addEventListener('close',function(){
+    if(location.hash==='#how')history.replaceState(null,'',location.pathname+location.search);
+    trig.focus({preventScroll:true});
+  });
+  /* Opened by a link in a fresh tab, or by a reload with the hash still on: match the real thing. */
+  if(location.hash==='#how')how.showModal();
 }
 
-/* The one action on the page is a paste. Every agent takes one, which is more than can be said for
-   any link: ChatGPT rewrites ?q= away, claude.ai asks for a login first, and nothing a page can run
-   will tell it whether a desktop app is installed. The prompt is written into the HTML rather than
-   built here, so it is there with JavaScript off and a crawler can read it; this only copies it. */
+/* The prompt is written into the HTML rather than built here, so it is there with JavaScript off
+   and a crawler can read it; this only copies it. A paste rather than a link to an assistant
+   because the links are the part we do not control: ChatGPT rewrites ?q= away, claude.ai asks for
+   a login first, and nothing a page can run will tell it whether a desktop app is installed. */
 var askt=document.getElementById('askt'),copy=document.getElementById('start'),
     said=document.getElementById('askn');
 if(askt&&copy&&said){
   copy.addEventListener('click',function(){
-    var text=askt.textContent.replace(/\s+/g,' ').trim(),ok=function(){
-      said.textContent='Copied. Paste it into your agent and send it.';
-    };
-    if(navigator.clipboard&&navigator.clipboard.writeText){
-      navigator.clipboard.writeText(text).then(ok,function(){ pick(); });
-    } else pick();
+    var text=askt.textContent.replace(/\s+/g,' ').trim();
+    function ok(){ said.textContent='Copied. Paste it into your agent and send it.'; }
     /* No clipboard permission, or no clipboard API: select it so the next keystroke copies it. */
     function pick(){
       try{
         var r=document.createRange();r.selectNodeContents(askt);
         var sel=getSelection();sel.removeAllRanges();sel.addRange(r);
-        said.textContent='Selected - press '+(/Mac/.test(navigator.platform)?'\u2318':'Ctrl')+'C to copy.';
+        said.textContent='Selected - press '+(/Mac/.test(navigator.platform)?'\u2318':'Ctrl')+'C.';
       }catch(e){ said.textContent='Select the prompt above and copy it.'; }
     }
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(text).then(ok,pick);
+    else pick();
   });
 }
 })();

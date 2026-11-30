@@ -146,38 +146,57 @@ body:not([data-app=""]) .no-app { display: none; }
   .foot a{color:var(--faint);text-decoration:none}
   .foot a:hover{color:var(--ink)}
 
-  /* ---------- what it does ---------- */
-  /* The hero is a poster and the reader has to scroll past it, so this is where the page
-     actually says what Armable is. Measured in a reading width, not the hero's full bleed. */
-  .how{position:relative;z-index:3;max-width:64rem;margin:0 auto;padding:4.5rem 0 3.5rem;
-       scroll-margin-top:1rem;
-       /* same as the footer: the shorthand above would otherwise drop .pad's gutter */
-       padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-  .how .hl{font-family:var(--mono);font-size:.58rem;letter-spacing:.2em;text-transform:uppercase;
-           color:var(--faint);margin:0 0 .7rem}
-  .how h2{font-size:clamp(1.5rem,4.2vw,2.3rem);font-weight:500;letter-spacing:-.03em;
-          line-height:1.1;margin:0 0 1.5rem;max-width:24ch}
-  .how>p{margin:0 0 1.8rem;font-size:1rem;line-height:1.65;color:var(--mut);max-width:42rem}
-  .how b{color:var(--ink);font-weight:700}
-  /* The prompt, shown as what it is: text to take away. Monospace because it is going into a
-     chat box verbatim, and wrapped rather than scrolled - a horizontal scrollbar hides half of a
-     thing whose whole job is to be read before it is trusted. */
-  .ask{background:var(--graphite);border:1px solid var(--rule);border-left:2px solid var(--signal);
-       padding:1.1rem 1.2rem;margin:0 0 1.4rem;max-width:42rem}
-  .ask pre{margin:0 0 1rem;font-family:var(--mono);font-size:.82rem;line-height:1.6;
-           color:var(--ink);white-space:pre-wrap;word-break:break-word}
-  .askr{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .9rem}
-  /* Empty until the click, and the row is one line tall either way, so saying so moves nothing. */
-  .askn{font-size:.78rem;line-height:1.4;color:var(--faint)}
-  .how>p.ctan{margin:0 0 .9rem;font-size:.88rem;line-height:1.65;color:var(--mut);max-width:42rem}
-  .how>p.ctan a{color:var(--ink)}
-  .how>p.ctan a:hover{color:var(--ink)}
+  /* ---------- how it works ---------- */
+  /* A dialog, not a section. The page below the hero used to carry this and nobody scrolled to it;
+     here it opens on the one button the hero has, in the same frame as the decision.
 
-  /* Each one arrives as it is reached. The script adds .in; with no observer, or with motion
-     turned down, it adds .in to all of them at once and nothing here ever runs. */
-  .reveal{opacity:0;transform:translateY(16px);
-          transition:opacity .7s ease,transform .8s var(--ease)}
-  .reveal.in{opacity:1;transform:none}
+     The dialog fills the viewport and the panel is drawn inside it, so a click that lands on the
+     element itself landed on the backdrop - clicks on the panel stop before they get here. The
+     :target rule is the no-JavaScript path: the anchor still reaches it, and the panel is drawn
+     over the page by the dialog's own background rather than by a ::backdrop it will not get. */
+  .how{border:0;padding:0;margin:0;max-width:none;max-height:none;color:var(--ink);
+       position:fixed;inset:0;width:100%;height:100%;overflow:visible;place-items:center;
+       background:rgba(4,4,6,.74)}
+  .how[open],.how:target{display:grid}
+  .how::backdrop{background:rgba(4,4,6,.74);backdrop-filter:blur(4px)}
+  /* A phone held sideways has less height than this panel wants. It scrolls itself rather than
+     running off the screen - the one place on this page where scrolling is the right answer. */
+  .howbox{position:relative;width:min(34rem,calc(100vw - 2rem));background:var(--graphite);
+          max-height:calc(100svh - 2rem);overflow:auto;overscroll-behavior:contain;
+          border:1px solid var(--rule);border-radius:16px;padding:1.6rem 1.5rem 1.3rem;
+          box-shadow:0 30px 80px rgba(0,0,0,.6);animation:howin .32s var(--ease) both}
+  @keyframes howin{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+  .howbox .hl{font-family:var(--mono);font-size:.58rem;letter-spacing:.2em;text-transform:uppercase;
+              color:var(--faint);margin:0 0 .6rem}
+  /* Two sentences; balanced wrapping puts the break between them rather than inside the first. */
+  .howbox h2{margin:0 0 .9rem;font-size:1.4rem;font-weight:500;letter-spacing:-.025em;
+             line-height:1.15;text-wrap:balance}
+  .howp{margin:0 0 1rem;font-size:.92rem;line-height:1.6;color:var(--mut)}
+  .howbox b{color:var(--ink);font-weight:700}
+  /* The one worked example on the page. Marked in signal, because it is the live part. */
+  .case{border-left:2px solid var(--signal);background:rgba(255,255,255,.035);
+        padding:.8rem 1rem;margin:0 0 1.35rem}
+  .case p{margin:0;font-size:.88rem;line-height:1.6;color:var(--mut)}
+  /* The prompt, shown as what it is: text to take away. Monospace because it is going into a chat
+     box verbatim, and wrapped rather than scrolled - a horizontal scrollbar hides half of a thing
+     whose whole job is to be read before it is trusted. */
+  .ask{background:var(--ground);border:1px solid var(--rule);padding:.9rem 1rem;margin:0 0 .9rem}
+  .ask pre{margin:0 0 .85rem;font-family:var(--mono);font-size:.76rem;line-height:1.6;
+           color:var(--ink);white-space:pre-wrap;word-break:break-word}
+  .askr{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .8rem}
+  /* Says something from the start, so confirming the copy does not resize the panel under the cursor. */
+  .askn{font-size:.76rem;line-height:1.4;color:var(--faint)}
+  .hown{margin:0;font-size:.78rem;line-height:1.55;color:var(--faint)}
+  .hown a{color:var(--mut)}
+  .hown a:hover{color:var(--ink)}
+  .howx{position:absolute;top:.6rem;right:.65rem;width:34px;height:34px;display:grid;
+        place-items:center;border-radius:8px;text-decoration:none;
+        font-size:1.3rem;line-height:1;color:var(--faint)}
+  .howx:hover{color:var(--ink);background:rgba(255,255,255,.07)}
+  @media(max-width:480px){
+    .howbox{padding:1.35rem 1.15rem 1.1rem}
+    .howbox h2{font-size:1.25rem}
+  }
 
   @media(min-width:800px){
     .mid{padding-bottom:1.8rem}
@@ -195,7 +214,7 @@ body:not([data-app=""]) .no-app { display: none; }
     .btn,.btn i,.top a,.tel .v{transition:none}
     .btn:hover,.btn:hover i{transform:none}
     .tel .v.set{opacity:1;transform:none}
-    .reveal{opacity:1;transform:none;transition:none}
+    .howbox{animation:none}
   }
 
 /* Says where Armable lives. Not a control: the one action is the button below it. */
