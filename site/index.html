@@ -126,30 +126,75 @@
     <a class="howx" id="howx" href="#" aria-label="Close">&#215;</a>
 
     <p class="hl">How it works</p>
-    <h2 id="howtitle">Armable is the hands. Your agent is the head.</h2>
 
-    <p class="howp">It plugs your drone into Claude, ChatGPT or anything that speaks MCP, over USB
-       from this browser. It shows them everything the aircraft exposes, and reads every change
-       back to you before it happens. <b>No AI of its own, no API key.</b></p>
+    <!-- The explanation, drawn instead of written. It used to be three paragraphs and a worked
+         example; it is the same story - will not arm, agent reads it, one change proposed, you
+         approve, it arms - in about a dozen words, because the parts that were doing the work in
+         that prose were a sequence and a before/after, and both of those are pictures. -->
+    <svg class="rig" viewBox="0 0 340 172" role="img" aria-labelledby="rigtitle">
+      <title id="rigtitle">Your drone will not arm. Your agent reads it over Armable, proposes one
+        setting change, you approve it, and the drone arms.</title>
 
-    <div class="case">
-      <p>Your quad will not arm, and nothing is broken. The receiver speaks CRSF; the flight
-         controller wants SBUS. Your agent reads it, says so in a sentence, and proposes one
-         change. You approve it. It arms.</p>
-    </div>
+      <!-- the proposal, above the wire -->
+      <g class="card">
+        <rect x="76" y="10" width="188" height="40" rx="6" />
+        <text class="par" x="88" y="27">serialrx_provider</text>
+        <text class="val" x="88" y="42">SBUS <tspan class="arr">&#8594;</tspan> CRSF</text>
+        <g class="yes">
+          <circle cx="245" cy="30" r="10" />
+          <path d="M240 30.5 l3.4 3.4 L251 26" />
+        </g>
+      </g>
+      <path class="drop" d="M170 50 V74" />
+
+      <!-- the wire, and what is on each end of it -->
+      <path class="wire" d="M90 86 H250" />
+      <text class="rail" x="170" y="104">ARMABLE</text>
+
+      <g class="node"><rect x="6" y="58" width="84" height="56" rx="10" /></g>
+      <use class="mk cl" href="#m-claude" x="23" y="79" width="14" height="14" />
+      <use class="mk" href="#m-openai" x="41" y="79" width="14" height="14" />
+      <use class="mk" href="#m-bot"    x="59" y="79" width="14" height="14" />
+      <text class="lab" x="48" y="130">YOUR AGENT</text>
+
+      <g class="node"><rect x="250" y="58" width="84" height="56" rx="10" /></g>
+      <g class="craft">
+        <path d="M274 72 L310 100 M310 72 L274 100" />
+        <circle cx="274" cy="72" r="6.5" /><circle cx="310" cy="72" r="6.5" />
+        <circle cx="274" cy="100" r="6.5" /><circle cx="310" cy="100" r="6.5" />
+        <rect x="286" y="80" width="12" height="12" rx="2.5" />
+      </g>
+      <text class="lab" x="292" y="130">YOUR DRONE</text>
+
+      <!-- what the aircraft says about itself, before and after -->
+      <g class="chip red"><rect x="252" y="138" width="80" height="17" rx="3" />
+        <text x="292" y="150.5">WILL NOT ARM</text></g>
+      <g class="chip green"><rect x="252" y="138" width="80" height="17" rx="3" />
+        <text x="292" y="150.5">ARMED</text></g>
+
+      <!-- one dot each way: reading the aircraft, then arming it -->
+      <circle class="dot read" cx="90" cy="86" r="3.5" />
+      <circle class="dot arm" cx="90" cy="86" r="3.5" />
+
+      <text class="cap b1" x="170" y="170">it will not arm</text>
+      <text class="cap b2" x="170" y="170">your agent reads it</text>
+      <text class="cap b3" x="170" y="170">one change, proposed</text>
+      <text class="cap b4" x="170" y="170">you approve it</text>
+      <text class="cap b5" x="170" y="170">it arms</text>
+    </svg>
 
     <p class="hl">Get started</p>
 
     <div class="ask needs-app">
-      <pre id="askt">Set up Armable so you can work on my FPV drone with me. I have read its page, so skip the pitch: read __ARMABLE_URL__/agent-onboarding/SKILL.md, connect it to you one step at a time, then start the built-in demo drone and show me what it looks like.</pre>
+      <pre id="askt">Set up Armable for my FPV drone: read __ARMABLE_URL__/agent-onboarding/SKILL.md, connect it to you one step at a time, then start the built-in demo drone.</pre>
       <div class="askr">
         <button class="btn" id="start" type="button">Copy the prompt</button>
         <span class="askn" id="askn" role="status">Then paste it into your agent.</span>
       </div>
     </div>
 
-    <p class="hown needs-app">A demo drone is built in, so the first thing it shows you needs no
-       hardware. For your own: a USB cable and Chrome or Edge.
+    <p class="hown needs-app">No AI of its own, no API key. A demo drone is built in, so the first
+       thing it shows you needs no hardware. Chrome or Edge.
        <a href="https://github.com/maxtano/armable#run-it">Run it yourself</a></p>
     <p class="hown no-app">This copy of the page has no hosted app behind it.
        <a href="https://github.com/maxtano/armable#run-it">Run Armable yourself</a></p>
@@ -475,9 +520,15 @@ if(how&&trig&&how.showModal){
     /* The anchor put #how in the address bar; take it back out so a reload does not reopen it. */
     if(location.hash==='#how')history.replaceState(null,'',location.pathname+location.search);
   };
+  /* Opening puts the loop back at the first beat, so the story starts where it starts rather than
+     wherever it had got to while the dialog was shut. Dropping and re-adding the class on the next
+     frame is what restarts a CSS animation; the reflow between the two is the part that counts. */
+  var rig=how.querySelector('.rig');
+  var replay=function(){ if(!rig)return; rig.classList.add('off'); void rig.getBoundingClientRect(); rig.classList.remove('off'); };
   trig.addEventListener('click',function(e){
     e.preventDefault();
     how.showModal();
+    replay();
   });
   shut.addEventListener('click',close);
   /* The dialog fills the viewport and draws the panel inside it, so a click that reaches the
@@ -488,7 +539,7 @@ if(how&&trig&&how.showModal){
     trig.focus({preventScroll:true});
   });
   /* Opened by a link in a fresh tab, or by a reload with the hash still on: match the real thing. */
-  if(location.hash==='#how')how.showModal();
+  if(location.hash==='#how'){how.showModal();replay();}
 }
 
 /* The prompt is written into the HTML rather than built here, so it is there with JavaScript off
