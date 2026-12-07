@@ -219,8 +219,32 @@
     <a href="https://github.com/maxtano/armable">GitHub</a>
     <a class="needs-app" href="__ARMABLE_URL__/terms.html">Terms</a>
     <a class="needs-app" href="__ARMABLE_URL__/privacy.html">Privacy</a>
+    <a class="cbtn" href="#contact">Contact us</a>
   </nav>
 </div>
+
+<!-- Contact. The same kind of dialog as How it works, opened from the footer's last link. The
+     message goes to armable.ai/api/contact, a Cloudflare Worker (infra/cloudflare/contact) that
+     emails it to us; no address is written into this page for anything to scrape. Without
+     JavaScript the anchor still opens it through :target and the form posts as a plain form. -->
+<dialog class="how contact" id="contact" aria-labelledby="contacttitle">
+  <div class="howbox">
+    <a class="howx" id="contactx" href="#" aria-label="Close">&#215;</a>
+    <p class="hl" id="contacttitle">Contact us</p>
+    <p class="howl">A question, a bug, or a drone it should support? Write to us here.</p>
+    <form class="cform" id="cform" action="/api/contact" method="post">
+      <label><span>Name <span class="opt">&#183; optional</span></span><input name="name" autocomplete="name" maxlength="100" /></label>
+      <label>Email<input name="email" type="email" required autocomplete="email" maxlength="200" /></label>
+      <label>Message<textarea name="message" required rows="5" maxlength="5000"></textarea></label>
+      <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off" /></label>
+      <div class="askr">
+        <button class="btn" id="csend" type="submit">Send message</button>
+        <span class="askn" id="cnote" role="status">We reply by email.</span>
+      </div>
+    </form>
+    <p class="cdone" role="status">Sent. We will reply to you by email.</p>
+  </div>
+</dialog>
 
 <script>
 (function(){
@@ -552,6 +576,46 @@ if(how&&trig&&how.showModal){
   });
   /* Opened by a link in a fresh tab, or by a reload with the hash still on: match the real thing. */
   if(location.hash==='#how'){how.showModal();replay();}
+}
+
+/* Contact opens the same way. Sending goes through fetch so the reader stays in the dialog and
+   sees it land; a plain form post is the fallback, and the Worker sends it back with ?sent=1. */
+var con=document.getElementById('contact'),ctrig=document.querySelector('.foot a[href="#contact"]'),
+    cshut=document.getElementById('contactx'),cform=document.getElementById('cform'),
+    csend=document.getElementById('csend'),cnote=document.getElementById('cnote');
+if(con&&ctrig&&con.showModal){
+  var cclose=function(e){ if(e)e.preventDefault(); con.close(); };
+  ctrig.addEventListener('click',function(e){ e.preventDefault(); con.showModal(); });
+  cshut.addEventListener('click',cclose);
+  con.addEventListener('click',function(e){ if(e.target===con)cclose(); });
+  con.addEventListener('close',function(){
+    if(location.hash==='#contact')history.replaceState(null,'',location.pathname);
+    con.classList.remove('sent'); cnote.textContent='We reply by email.';
+    ctrig.focus({preventScroll:true});
+  });
+  if(location.hash==='#contact'){
+    if(/[?&]sent=1/.test(location.search))con.classList.add('sent');
+    con.showModal();
+  }
+}
+if(cform&&csend&&cnote&&window.fetch&&window.FormData){
+  cform.addEventListener('submit',function(e){
+    e.preventDefault();
+    var body={};
+    new FormData(cform).forEach(function(v,k){ body[k]=v; });
+    csend.disabled=true; cnote.textContent='Sending…';
+    fetch(cform.action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+      .then(function(r){ return r.json().catch(function(){ return {ok:false}; }); })
+      .then(function(j){
+        if(j&&j.ok){ cform.reset(); con.classList.add('sent'); return; }
+        var err=j&&j.error;
+        cnote.textContent=err==='email'?'That email address does not look right.'
+          :err==='busy'?'Too many messages at once. Try again in a minute.'
+          :'It did not send. Try again in a minute.';
+      })
+      .catch(function(){ cnote.textContent='It did not send. Check your connection and try again.'; })
+      .then(function(){ csend.disabled=false; });
+  });
 }
 
 /* The prompt is written into the HTML rather than built here, so it is there with JavaScript off
