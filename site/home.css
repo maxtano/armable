@@ -145,6 +145,27 @@ body:not([data-app=""]) .no-app { display: none; }
   .foot nav{display:flex;gap:1rem}
   .foot a{color:var(--faint);text-decoration:none}
   .foot a:hover{color:var(--ink)}
+  /* The footer's last link, and its one control: drawn as a button so it reads as something to press. */
+  .foot a.cbtn{color:var(--ink);border:1px solid var(--rule);border-radius:100px;padding:.36rem .85rem;
+               margin:-.36rem 0;transition:border-color .25s ease,background .25s ease}
+  .foot a.cbtn:hover{border-color:var(--signal);background:rgba(255,46,136,.08)}
+
+  /* ---------- contact ---------- */
+  .cform{display:grid;gap:.75rem;margin:0}
+  .cform label{display:grid;gap:.4rem;font-family:var(--mono);font-size:.58rem;letter-spacing:.2em;
+               text-transform:uppercase;color:var(--faint)}
+  .cform .opt{display:inline;color:var(--faint);opacity:.7;letter-spacing:.12em;text-transform:none}
+  .cform input,.cform textarea{font-family:var(--font);font-size:.92rem;letter-spacing:0;text-transform:none;
+               color:var(--ink);background:var(--ground);border:1px solid var(--rule);border-radius:0;
+               padding:.7rem .8rem;width:100%;transition:border-color .2s ease}
+  .cform textarea{resize:vertical;min-height:7.5rem;line-height:1.5}
+  .cform input:focus,.cform textarea:focus{outline:0;border-color:var(--signal)}
+  .cform .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+  .cform .askr{margin-top:.2rem}
+  .cform .btn:disabled{opacity:.55;cursor:default;transform:none}
+  .cdone{display:none;margin:.1rem 0 .2rem;font-size:.92rem;line-height:1.55;color:var(--ink)}
+  .contact.sent .cform{display:none}
+  .contact.sent .cdone{display:block}
 
   /* ---------- how it works ---------- */
   /* A dialog, not a section. The page below the hero used to carry this and nobody scrolled to it;
