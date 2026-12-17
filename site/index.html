@@ -93,8 +93,8 @@
       <span class="w"><span style="--d:.27s">for your</span></span>
       <span class="w"><span class="amb" style="--d:.36s">agent</span></span>
     </h1>
-    <p class="lead hero rise" style="--d:.52s">Armable plugs your drone into Claude or ChatGPT,
-       so it can read it, fix it, and help you build one.</p>
+    <p class="lead hero rise" style="--d:.52s">Drone tools for your agent. Chat with Claude
+       or ChatGPT, and it configures your drone.</p>
 
     <div class="act rise" style="--d:.60s">
       <a class="btn big" href="#how">How it works <i>&rsaquo;</i></a>
@@ -126,88 +126,44 @@
     <a class="howx" id="howx" href="#" aria-label="Close">&#215;</a>
 
     <p class="hl">How it works</p>
-    <p class="howl">Betaflight, INAV, ArduPilot and PX4 &mdash; read and written by your agent,
-       over USB.</p>
+    <h2 class="howh" id="howtitle">Tools for your agent.</h2>
+    <p class="howl">Chat with Claude or ChatGPT. It configures your drone.</p>
 
-    <!-- The explanation, drawn instead of written. It used to be three paragraphs and a worked
-         example; it is the same story - will not arm, agent reads it, one change proposed, you
-         approve, it arms - in about a dozen words, because the parts that were doing the work in
-         that prose were a sequence and a before/after, and both of those are pictures. -->
-    <svg class="rig" viewBox="0 0 340 172" role="img" aria-labelledby="rigtitle">
-      <title id="rigtitle">Your drone will not arm. Your agent reads it over Armable, proposes one
-        setting change, you approve it, and the drone arms.</title>
-
-      <!-- the proposal, above the wire -->
-      <g class="card">
-        <rect x="76" y="10" width="188" height="40" rx="6" />
-        <text class="par" x="88" y="27">serialrx_provider</text>
-        <text class="val" x="88" y="42">SBUS <tspan class="arr">&#8594;</tspan> CRSF</text>
-        <g class="yes">
-          <circle cx="245" cy="30" r="10" />
-          <path d="M240 30.5 l3.4 3.4 L251 26" />
-        </g>
-      </g>
-      <path class="drop" d="M170 50 V74" />
-
-      <!-- the wire, and what is on each end of it -->
-      <path class="wire" d="M90 86 H250" />
-      <text class="rail" x="170" y="102">ARMABLE</text>
-      <text class="proto" x="170" y="114">MSP &#183; MAVLINK</text>
-
-      <g class="node"><rect x="6" y="58" width="84" height="56" rx="10" /></g>
-      <use class="mk cl" href="#m-claude" x="23" y="79" width="14" height="14" />
-      <use class="mk" href="#m-openai" x="41" y="79" width="14" height="14" />
-      <use class="mk" href="#m-bot"    x="59" y="79" width="14" height="14" />
-      <text class="lab" x="48" y="130">YOUR AGENT</text>
-
-      <g class="node"><rect x="250" y="58" width="84" height="56" rx="10" /></g>
-      <g class="craft">
-        <path d="M274 72 L310 100 M310 72 L274 100" />
-        <circle cx="274" cy="72" r="6.5" /><circle cx="310" cy="72" r="6.5" />
-        <circle cx="274" cy="100" r="6.5" /><circle cx="310" cy="100" r="6.5" />
-        <rect x="286" y="80" width="12" height="12" rx="2.5" />
-      </g>
-      <text class="lab" x="292" y="130">YOUR DRONE</text>
-
-      <!-- what the aircraft says about itself, before and after -->
-      <g class="chip red"><rect x="252" y="138" width="80" height="17" rx="3" />
-        <text x="292" y="150.5">WILL NOT ARM</text></g>
-      <g class="chip green"><rect x="252" y="138" width="80" height="17" rx="3" />
-        <text x="292" y="150.5">ARMED</text></g>
-
-      <!-- one dot each way: reading the aircraft, then arming it -->
-      <circle class="dot read" cx="90" cy="86" r="3.5" />
-      <circle class="dot arm" cx="90" cy="86" r="3.5" />
-
-      <text class="cap b1" x="170" y="170">it will not arm</text>
-      <text class="cap b2" x="170" y="170">your agent reads it</text>
-      <text class="cap b3" x="170" y="170">one change, proposed</text>
-      <text class="cap b4" x="170" y="170">you approve it</text>
-      <text class="cap b5" x="170" y="170">it arms</text>
-    </svg>
-
-    <dl class="spec">
-      <div><dt>Stacks</dt><dd><b>Betaflight</b> &#183; <b>INAV</b> &#183; <b>ArduPilot</b> &#183; <b>PX4</b>, from a
-        quad to a plane</dd></div>
-      <div><dt>Link</dt><dd>USB out of the browser tab &#183; <b>MSP</b> &#183; <b>MAVLink</b> &#183; 4-way
-        passthrough &#183; DFU</dd></div>
-      <div><dt>Reach</dt><dd>every parameter &#183; live telemetry and arming blocks &#183; motors and
-        ESCs &#183; receiver, OSD and VTX &#183; blackbox logs &#183; firmware flash</dd></div>
-    </dl>
-
-    <p class="hl">Get started</p>
-
-    <div class="ask needs-app">
-      <pre id="askt">Set up Armable for my FPV drone: read __ARMABLE_URL__/agent-onboarding/SKILL.md, connect it to you one step at a time, then start the built-in demo drone.</pre>
-      <div class="askr">
-        <button class="btn" id="start" type="button">Copy the prompt</button>
-        <span class="askn" id="askn" role="status">Then paste it into your agent.</span>
-      </div>
+    <!-- What using it looks like, drawn as the chat it happens in: you say what is wrong, your
+         agent reaches the drone through Armable, asks before it changes anything, and the drone
+         arms. It replaced a wiring diagram and a table of protocols, which answered how it is
+         built when the question was how you use it. -->
+    <div class="chat" role="img" aria-label="You tell your agent your drone will not arm. It reads
+         the drone with Armable, asks to switch the receiver from SBUS to CRSF, you approve, and
+         the drone arms.">
+      <div class="cr c1 you"><span class="cb">My drone won&rsquo;t arm.</span></div>
+      <div class="cr c2 tool"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.6 17.2a1.4 1.4 0 0 0 2 2l5.7-5.7a4 4 0 0 0 5.2-5.4l-2.4 2.4-2.1-.5-.5-2.1z"/></svg>
+        Armable &middot; reading your drone</div>
+      <div class="cr c3 bot"><span class="cb">Receiver is set to SBUS. Switch it to CRSF?</span>
+        <b class="ok">Approve</b></div>
+      <div class="cr c4 bot"><span class="cb">Done. It arms.</span><b class="armed">ARMED</b></div>
     </div>
 
-    <p class="hown needs-app">No AI of its own, no API key. A demo drone is built in, so the first
-       thing it shows you needs no hardware. Chrome or Edge.
-       <a href="https://github.com/maxtano/armable#run-it">Run it yourself</a></p>
+    <ol class="steps">
+      <li><i>1</i><svg class="si" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>
+        <span>Copy the prompt</span></li>
+      <li><i>2</i><span class="sm"><svg class="cl" viewBox="0 0 24 24" aria-hidden="true"><use href="#m-claude" /></svg><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#m-openai" /></svg></span>
+        <span>Paste it in your agent</span></li>
+      <li><i>3</i><svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M8 10.5h8M8 13.5h5"/></svg>
+        <span>Chat. It sets up your drone.</span></li>
+    </ol>
+
+    <div class="ask needs-app">
+      <div class="askr">
+        <button class="btn" id="start" type="button">Copy the prompt</button>
+        <span class="askn" id="askn" role="status">Then paste it in your agent.</span>
+      </div>
+      <details class="askd" id="askd"><summary>See the prompt</summary>
+        <pre id="askt">Set up Armable for my FPV drone: read __ARMABLE_URL__/agent-onboarding/SKILL.md, connect it to you one step at a time, then start the built-in demo drone.</pre>
+      </details>
+    </div>
+
+    <p class="hown needs-app">Free &#183; Chrome or Edge &#183; Betaflight, INAV, ArduPilot, PX4</p>
     <p class="hown no-app">This copy of the page has no hosted app behind it.
        <a href="https://github.com/maxtano/armable#run-it">Run Armable yourself</a></p>
   </div>
@@ -559,7 +515,7 @@ if(how&&trig&&how.showModal){
   /* Opening puts the loop back at the first beat, so the story starts where it starts rather than
      wherever it had got to while the dialog was shut. Dropping and re-adding the class on the next
      frame is what restarts a CSS animation; the reflow between the two is the part that counts. */
-  var rig=how.querySelector('.rig');
+  var rig=how.querySelector('.chat');
   var replay=function(){ if(!rig)return; rig.classList.add('off'); void rig.getBoundingClientRect(); rig.classList.remove('off'); };
   trig.addEventListener('click',function(e){
     e.preventDefault();
@@ -631,6 +587,7 @@ if(askt&&copy&&said){
     /* No clipboard permission, or no clipboard API: select it so the next keystroke copies it. */
     function pick(){
       try{
+        var d=document.getElementById('askd'); if(d)d.open=true;
         var r=document.createRange();r.selectNodeContents(askt);
         var sel=getSelection();sel.removeAllRanges();sel.addRange(r);
         said.textContent='Selected - press '+(/Mac/.test(navigator.platform)?'\u2318':'Ctrl')+'C.';
