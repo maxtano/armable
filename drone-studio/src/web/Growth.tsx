@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, MessageSquarePlus, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { api, ApiError } from './cloud';
 import { captureView } from './capture';
-import { connectDemo, go, refreshMe, start } from './controller';
+import { connectDemo, go, openKeys, refreshMe, start } from './controller';
 import { get, set, toast, useStore } from './store';
 import { isLocalPath } from '../../server/paths';
 
@@ -11,18 +11,19 @@ import { isLocalPath } from '../../server/paths';
  * a guest bench that can be saved later, a feedback button, and one short question at the right moment.
  */
 
-/** Open Armable, following a link such as /?demo=betaflight or /build. Those links skip sign-up entirely. */
+/** Open Armable, following a link such as /?demo=betaflight, /build or /keys. Those links skip sign-up entirely. */
 export async function boot() {
   const params = new URLSearchParams(location.search), path = location.pathname;
-  const demo = params.get('demo'), build = path === '/build' || path === '/build/';
+  const demo = params.get('demo'), build = path === '/build' || path === '/build/', keys = path === '/keys' || path === '/keys/';
   const me = await refreshMe();
-  const guest = !me.signedIn && !me.offline && (demo === 'betaflight' || demo === 'ardupilot' || build);
+  const guest = !me.signedIn && !me.offline && (demo === 'betaflight' || demo === 'ardupilot' || build || keys);
   if (guest) await api('POST', '/guest').catch(() => {});
   // Only ask the server who this is again if a guest bench was just made.
   await start(guest ? undefined : me);
   if (!get().me?.signedIn) return;
   if (demo === 'betaflight' || demo === 'ardupilot') { history.replaceState(null, '', '/'); go('drone'); void connectDemo(demo); }
   else if (build) { history.replaceState(null, '', '/'); go('build'); }
+  else if (keys) { history.replaceState(null, '', '/'); openKeys(); }
 }
 
 /** Start a guest bench from the intro page, then carry on where the person was going. */

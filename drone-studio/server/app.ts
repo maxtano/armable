@@ -241,6 +241,14 @@ export function createApp(options: AppOptions) {
 
   api.put('/mode', wrap(async req => { const mode = req.body.mode as AssistantMode; if (!['off', 'observe', 'propose'].includes(mode)) throw new ToolError('invalid', 'Unknown mode.'); await services.setMode(req.account, mode); }));
   api.delete('/assistants/:client', wrap(async req => { await auth.disconnect(req.account, String(req.params.client)); services.hub(req.account).notify('assistants'); }));
+  // Access keys: made, listed and revoked only by the signed-in person. A key itself never works here.
+  api.get('/keys', wrap(async req => auth.keys(req.account)));
+  api.post('/keys', limiter, wrap(async req => {
+    const scopes = req.body.scopes;
+    if (!Array.isArray(scopes) || !scopes.every(s => typeof s === 'string')) throw new ToolError('invalid', 'Choose what the key may do.');
+    return auth.createKey(req.account, text(req.body.name, 80), scopes, Number(req.body.days));
+  }));
+  api.delete('/keys/:id', wrap(async req => { await auth.revokeKey(req.account, String(req.params.id)); }));
   api.delete('/account', wrap(async (req, res) => { await services.forgetRatings(req.account); await tracker.deleteAccount(req.account); await auth.deleteAccount(req.account); res.setHeader('Set-Cookie', cookie.serialize(COOKIE, '', { path: '/', maxAge: 0 })); }));
   api.get('/export', wrap(async req => ({ exportedAt: new Date().toISOString(), documents: (await services.docs(req.account)).map(r => ({ id: r.id, revision: r.rev, kind: r.data.kind, name: r.data.name, content: r.data.content })), activity: await services.activity(req.account, 1000) })));
 

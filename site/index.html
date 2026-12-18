@@ -156,7 +156,13 @@
          read it; the button copies it. -->
     <div class="ask needs-app">
       <pre id="askt" hidden>Set up Armable for my FPV drone: read __ARMABLE_URL__/agent-onboarding/SKILL.md, connect it to you one step at a time, then start the built-in demo drone.</pre>
-      <button class="btn" id="start" type="button"><svg class="ci" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg><span id="startl">Copy the prompt</span></button>
+      <!-- Or, for agent apps that cannot sign in (Qwen, OpenRouter, a local model): an Armable key,
+           made straight away on a guest bench, with no sign-up. -->
+      <div class="askb">
+        <button class="btn" id="start" type="button"><svg class="ci" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg><span id="startl">Copy the prompt</span></button>
+        <span class="or">or</span>
+        <a class="btn alt" id="getkey" href="__ARMABLE_URL__/keys"><svg class="ci" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15 19 4M16 7l2.5 2.5M14 9l2 2"/></svg><span>Get an API key</span></a>
+      </div>
     </div>
     <p class="hown no-app">This copy of the page has no hosted app behind it.
        <a href="https://github.com/maxtano/armable#run-it">Run Armable yourself</a></p>

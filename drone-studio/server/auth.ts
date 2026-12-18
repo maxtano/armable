@@ -7,7 +7,7 @@ import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import { InvalidGrantError, InvalidTokenError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import type { OAuthClientInformationFull, OAuthTokenRevocationRequest, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
 import { ToolError, type Account } from './services';
-import { newId, type Store } from './store';
+import { newId, type Row, type Store } from './store';
 
 /**
  * Sign-in for people and for assistants. Kept simple on purpose: email and password for people, standard OAuth
@@ -18,6 +18,9 @@ const sha = (value: string) => createHash('sha256').update(value).digest('base64
 const secret = () => randomBytes(32).toString('base64url');
 export const SCOPES = ['observe', 'design', 'propose'] as const;
 const SESSION_DAYS = 30, ACCESS_SECONDS = 3600, REFRESH_DAYS = 60, CODE_SECONDS = 300;
+/** Access keys: for agent apps that cannot sign in with OAuth (local models, OpenRouter, Qwen…). */
+export const KEY_PREFIX = 'arm_', KEY_DAYS = [7, 30, 90, 365] as const, MAX_KEYS = 10;
+const KEY_REFUSED = 'Invalid, expired or revoked access key. Make a new one in Armable.';
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
@@ -33,6 +36,9 @@ export async function checkPassword(password: string, stored: string): Promise<b
 
 interface SessionRow { account: string; expiresAt: number }
 interface TokenRow { kind: 'access' | 'refresh'; account: string; clientId: string; clientName: string; scopes: string[]; expiresAt: number; resource?: string; grant: string }
+interface KeyRow { account: string; id: string; name: string; scopes: string[]; createdAt: number; expiresAt: number; lastUsedAt?: number; hint: string }
+/** What the person sees of a key. The key itself is shown once, when it is made, and never stored. */
+export type AccessKey = Omit<KeyRow, 'account'>;
 interface CodeRow { account: string; clientId: string; challenge: string; redirectUri: string; scopes: string[]; resource?: string; expiresAt: number }
 export interface PendingAuthorization { client: { id: string; name: string }; account: string; params: { state?: string; scopes: string[]; codeChallenge: string; redirectUri: string; resource?: string }; expiresAt: number }
 
@@ -83,6 +89,7 @@ export class Auth {
         await this.store.put('accounts', '', existing.id, proven, { expectedRev: existing.rev, lookup: email });
         await this.endAllSessions(existing.id);
         for (const r of await this.store.list<TokenRow>('oauth_tokens', '', 100_000)) if (r.data.account === existing.id) await this.store.delete('oauth_tokens', '', r.id);
+        for (const k of await this.keyRows(existing.id)) await this.store.delete('access_keys', '', k.id);
         return proven;
       }
       return existing.data;
@@ -103,11 +110,12 @@ export class Auth {
     const row = await this.store.get<Account>('accounts', '', account.id);
     if (row) await this.store.put('accounts', '', account.id, { ...row.data, lastSeen: this.now() }, { expectedRev: row.rev }).catch(() => {});
   }
-  /** Delete guest benches nobody has opened for this many days. Returns how many went. */
+  /** Delete guest benches nobody has opened, or used through an access key, for this many days. Returns which went. */
   async purgeGuests(days = 30): Promise<string[]> {
-    const cutoff = this.now() - days * 86400_000, gone: string[] = [];
+    const cutoff = this.now() - days * 86400_000, gone: string[] = [], keyUse = new Map<string, number>();
+    for (const k of await this.store.list<KeyRow>('access_keys', '', 100_000)) keyUse.set(k.data.account, Math.max(keyUse.get(k.data.account) ?? 0, k.data.lastUsedAt ?? 0));
     for (const row of await this.store.list<Account>('accounts', '', 100_000)) {
-      if (row.data.guest && (row.data.lastSeen ?? row.data.createdAt) < cutoff) { await this.deleteAccount(row.id); gone.push(row.id); }
+      if (row.data.guest && Math.max(row.data.lastSeen ?? row.data.createdAt, keyUse.get(row.id) ?? 0) < cutoff) { await this.deleteAccount(row.id); gone.push(row.id); }
     }
     return gone;
   }
@@ -196,8 +204,10 @@ export class Auth {
     return this.issue({ ...base, scopes: narrowed });
   }
   async verify(token: string): Promise<AuthInfo> {
+    const key = token.startsWith(KEY_PREFIX) ? await this.store.get<KeyRow>('access_keys', '', sha(token)) : undefined;
+    if (key) return this.verifyKey(token, key);
     const row = await this.store.get<TokenRow>('oauth_tokens', '', sha(token));
-    if (!row || row.data.kind !== 'access' || row.data.expiresAt < this.now()) throw new InvalidTokenError('Invalid or expired access token.');
+    if (!row || row.data.kind !== 'access' || row.data.expiresAt < this.now()) throw new InvalidTokenError(token.startsWith(KEY_PREFIX) ? KEY_REFUSED : 'Invalid or expired access token.');
     return { token, clientId: row.data.clientId, scopes: row.data.scopes, expiresAt: Math.floor(row.data.expiresAt / 1000), resource: row.data.resource ? new URL(row.data.resource) : undefined, extra: { account: row.data.account, clientName: row.data.clientName } };
   }
   async revoke(token: string, clientId?: string) {
@@ -214,6 +224,43 @@ export class Auth {
   /** Disconnect an assistant for good: every token it holds for this account stops working at once. */
   async disconnect(account: string, clientId: string) {
     for (const r of await this.store.list<TokenRow>('oauth_tokens', '', 5000)) if (r.data.account === account && r.data.clientId === clientId) await this.store.delete('oauth_tokens', '', r.id);
+  }
+
+  // ---- Access keys -----------------------------------------------------------------------------------------------
+  // The person makes a key in Armable, chooses what it may do and for how long, and pastes it into an agent app as
+  // a Bearer token. It works only on the MCP endpoint, never on the browser API, so it can never approve a change.
+
+  private async keyRows(account: string) { return (await this.store.list<KeyRow>('access_keys', '', 100_000)).filter(r => r.data.account === account); }
+  async createKey(account: string, name: string, scopes: string[], days: number): Promise<AccessKey & { key: string }> {
+    const label = name.replace(/[^\w .\-()]/g, '').trim().slice(0, 40);
+    if (!label) throw new ToolError('invalid', 'Give the key a name, like the app you will use it in.');
+    const allowed = [...new Set(scopes)].filter(s => (SCOPES as readonly string[]).includes(s));
+    if (!allowed.length || allowed.length !== new Set(scopes).size) throw new ToolError('invalid', 'Choose what the key may do.');
+    if (!(KEY_DAYS as readonly number[]).includes(days)) throw new ToolError('invalid', `A key lasts ${KEY_DAYS.slice(0, -1).join(', ')} or ${KEY_DAYS.at(-1)} days.`);
+    const live = (await this.keyRows(account)).filter(r => r.data.expiresAt > this.now());
+    if (live.length >= MAX_KEYS) throw new ToolError('invalid', `You have ${MAX_KEYS} keys. Revoke one first.`);
+    const key = `${KEY_PREFIX}${secret()}`;
+    const row: KeyRow = { account, id: `key_${newId(6)}`, name: label, scopes: allowed, createdAt: this.now(), expiresAt: this.now() + days * 86400_000, hint: key.slice(-4) };
+    await this.store.put<KeyRow>('access_keys', '', sha(key), row);
+    const { account: _account, ...shown } = row;
+    return { ...shown, key };
+  }
+  /** This account's keys, newest first. Expired ones stay listed a week so the person sees why an app stopped. */
+  async keys(account: string): Promise<AccessKey[]> {
+    const rows = await this.keyRows(account);
+    for (const r of rows) if (r.data.expiresAt < this.now() - 7 * 86400_000) await this.store.delete('access_keys', '', r.id);
+    return rows.filter(r => r.data.expiresAt >= this.now() - 7 * 86400_000).sort((a, b) => b.data.createdAt - a.data.createdAt).map(({ data: { account: _account, ...k } }) => k);
+  }
+  async revokeKey(account: string, id: string) {
+    const row = (await this.keyRows(account)).find(r => r.data.id === id);
+    if (!row) throw new ToolError('not_found', 'That key is already gone.');
+    await this.store.delete('access_keys', '', row.id);
+  }
+  private async verifyKey(token: string, row: Row<KeyRow>): Promise<AuthInfo> {
+    if (row.data.expiresAt < this.now()) throw new InvalidTokenError(KEY_REFUSED);
+    // Note when it was last used, at most every few minutes, so the person can spot a key nobody needs.
+    if ((row.data.lastUsedAt ?? 0) < this.now() - 300_000) await this.store.put<KeyRow>('access_keys', '', row.id, { ...row.data, lastUsedAt: this.now() }, { expectedRev: row.rev }).catch(() => {}); // Never brings back a key revoked meanwhile.
+    return { token, clientId: row.data.id, scopes: row.data.scopes, expiresAt: Math.floor(row.data.expiresAt / 1000), extra: { account: row.data.account, clientName: row.data.name } };
   }
 }
 const clientName = (client: OAuthClientInformationFull) => (client.client_name ?? 'Assistant').replace(/[^\w .\-()]/g, '').slice(0, 40) || 'Assistant';

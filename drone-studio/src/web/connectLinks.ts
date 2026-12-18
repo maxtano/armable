@@ -29,6 +29,8 @@ export const claudeAppChatLink = (message: string) => `claude://claude.ai/new?q=
 export const chatgptChatLink = (message: string) => `https://chatgpt.com/?q=${encodeURIComponent(message)}`;
 export const claudeCodeCommand = (mcpUrl: string) => `claude mcp add --transport http ${NAME} ${mcpUrl}`;
 export const agentPrompt = (skillUrl: string) => `Read and follow ${skillUrl}`;
+/** For an agent app that cannot sign in (Qwen, OpenRouter, a local model): the address and an Armable access key. */
+export const keySettings = (mcpUrl: string, key: string) => JSON.stringify({ mcpServers: { [NAME]: { url: mcpUrl, headers: { Authorization: `Bearer ${key}` } } } }, null, 2);
 
 const SIGN_IN = 'Sign in to Armable when it asks, and press Allow.';
 

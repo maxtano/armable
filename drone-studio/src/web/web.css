@@ -278,6 +278,8 @@ select, .lu-text { height: 34px; padding: 0 10px; border: 1px solid var(--ds-bor
 .lu-diffbox { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--ds-border); border-radius: 4px; background: var(--ds-surface); }
 .lu-diffbox header { display: flex; gap: 6px; align-items: baseline; }
 .lu-diffbox header .lu-link { margin-left: auto; }
+.lu-diffbox header .lu-btn { margin-left: auto; align-self: center; }
+.lu-diffbox header .lu-btn + .lu-link { margin-left: 8px; }
 .lu-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .lu-card { padding: 16px; border: 1px solid var(--ds-border); border-radius: 4px; background: var(--ds-surface); display: grid; gap: 10px; align-content: start; min-width: 0; }
 .lu-card.is-wide { grid-column: 1 / -1; }
@@ -329,6 +331,13 @@ select, .lu-text { height: 34px; padding: 0 10px; border: 1px solid var(--ds-bor
 .lu-address:hover { border-color: var(--ds-text-muted); }
 .lu-assistants li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--ds-border); border-radius: 4px; }
 .lu-assistants span { color: var(--ds-text-subtle); font-size: 12.5px; margin-right: auto; }
+.lu-access-keys li.is-expired { opacity: .6; }
+.lu-access-keys li > svg { color: var(--ds-text-subtle); flex-shrink: 0; }
+.lu-access-keys li > div { display: grid; gap: 2px; margin-right: auto; min-width: 0; }
+.lu-access-keys li > div span { margin: 0; }
+.lu-key-made { border-color: var(--ds-accent-border); }
+.lu-key-settings { margin: 0; padding: 10px 12px; border-radius: 4px; background: var(--ds-surface-inset); font: 12.5px/1.5 var(--font-mono); overflow-x: auto; }
+.lu-key-new .lu-text { width: 100%; }
 .lu-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; }
 .lu-tools li { display: flex; gap: 10px; align-items: baseline; }
 .lu-tools span { color: var(--ds-text-muted); }

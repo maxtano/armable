@@ -32,7 +32,7 @@ Above, a new quad won’t arm. It hears nothing from its receiver: the receiver 
 
 ## Your AI, your subscription.
 
-Armable has no AI of its own and never asks for an API key. It works through the assistant you already use, on the plan you already pay for, with your history and preferences intact. Armable adds the parts an assistant can’t do alone: a USB connection to the drone, a map of everything the aircraft offers, and a screen where you see each step and approve it.
+Armable has no AI of its own and never asks for your AI’s API key. It works through the assistant you already use, on the plan you already pay for, with your history and preferences intact. Armable adds the parts an assistant can’t do alone: a USB connection to the drone, a map of everything the aircraft offers, and a screen where you see each step and approve it.
 
 | | |
 | --- | --- |
@@ -41,6 +41,7 @@ Armable has no AI of its own and never asks for an API key. It works through the
 | **Claude Code** | `claude mcp add --transport http armable <your address>/mcp` |
 | **Cursor · VS Code** | One click from Armable’s menu |
 | **Any agent** | Point it at `<your address>/agent-onboarding/SKILL.md` |
+| **Qwen, OpenRouter, local models** | Apps that can’t sign in use an Armable access key: choose what it may do and for how long, and revoke it any time (**Your assistant → Access keys**) |
 
 &nbsp;
 
@@ -74,7 +75,7 @@ Browse the catalog with filters for price, brand, rating and fit. Swap any part 
 | **ESCs** | BLHeli_S, Bluejay and AM32: read, configure, flash | Through ArduPilot passthrough |
 | **Firmware** | Flight controller over DFU, ExpressLRS receivers | Flight controller over the bootloader |
 | **Video** | VTX tables, OSD layout editor | — |
-| **Backups** | Snapshot, compare, restore | Snapshot, compare |
+| **Backups** | Automatic before an assistant’s first change, compare, put back in one click, restore from a file | Automatic before an assistant’s first change, compare, put back in one click |
 | **Flight logs** | Blackbox download and analysis | Download and analysis |
 
 Also: a history of every change and test, short-lived permissions for small changes, offline use, drone show storyboards, startup tunes, and a demo drone for each firmware.
@@ -102,7 +103,7 @@ npm run build && npm run serve   # http://localhost:8787, data kept in memory
 npm test
 ```
 
-Assistants connect to `<your address>/mcp`, a standard [MCP](https://modelcontextprotocol.io) endpoint with sign-in.
+Assistants connect to `<your address>/mcp`, a standard [MCP](https://modelcontextprotocol.io) endpoint with sign-in (OAuth 2.1), or an access key sent as `Authorization: Bearer arm_…`.
 
 | Setting | What it does |
 | --- | --- |

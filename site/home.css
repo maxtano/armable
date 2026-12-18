@@ -237,7 +237,11 @@ body:not([data-app=""]) .no-app { display: none; }
      box verbatim, and wrapped rather than scrolled - a horizontal scrollbar hides half of a thing
      whose whole job is to be read before it is trusted. */
   .ask{margin:0}
-  .ask .btn{width:100%;justify-content:center}
+  .askb{display:flex;align-items:stretch;gap:.6rem}
+  .askb .btn{flex:1 1 0;min-width:0;justify-content:center;padding-left:.8rem;padding-right:.8rem;white-space:nowrap}
+  .askb .or{align-self:center;font-size:.78rem;color:var(--faint)}
+  .btn.alt{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink);text-decoration:none}
+  @media (max-width:600px){ .askb{flex-direction:column;gap:.35rem} .askb .or{text-align:center} }
   .ask .ci{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;
            stroke-linecap:round;stroke-linejoin:round;flex:none}
   .ask pre{margin:.55rem 0 0;background:var(--ground);border:1px solid var(--rule);padding:.75rem .85rem;font-family:var(--mono);font-size:.76rem;line-height:1.6;

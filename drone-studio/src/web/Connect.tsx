@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, Eye, PencilRuler, Unplug, Wrench } from 'lucide-react';
+import { Check, Copy, Eye, KeyRound, PencilRuler, Unplug, Wrench } from 'lucide-react';
 import { api } from './cloud';
 import { AiButtons, FIRST_MESSAGE } from './ClaudeSetup';
 import { ConnectMenu } from './ConnectMenu';
+import { keySettings } from './connectLinks';
 import { ALLOW_KEY } from './Start';
 import { createGrant, refreshMe, revokeGrant, setMode } from './controller';
 import { Conditions } from './controls';
@@ -52,7 +53,66 @@ export function Connect() {
       <p className="lu-hint">It can never approve a change, confirm “props removed”, or arm your drone.</p>
       <h2 className="lu-sub">Another app</h2>
       <div className="lu-connect-row"><ConnectMenu others /><button className="lu-address" onClick={copy} aria-label="Copy the address">{me?.mcpUrl}<span>{copied ? <Check size={15} /> : <Copy size={15} />}</span></button></div>
+      <AccessKeys mcpUrl={me?.mcpUrl ?? `${location.origin}/mcp`} />
     </section>
+  );
+}
+
+interface AccessKey { id: string; name: string; scopes: string[]; createdAt: number; expiresAt: number; lastUsedAt?: number; hint: string }
+const DAYS: [number, string][] = [[7, '7 days'], [30, '30 days'], [90, '90 days'], [365, '1 year']];
+const ago = (at: number) => { const m = Math.round((Date.now() - at) / 60000); return m < 60 ? 'just now' : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+const until = (at: number) => { const d = Math.ceil((at - Date.now()) / 86400_000); return d <= 0 ? 'Expired' : d === 1 ? 'Ends tomorrow' : `Ends in ${d} days`; };
+
+/**
+ * Access keys, for agent apps that cannot sign in with OAuth: Qwen, OpenRouter, a local model. The person picks what
+ * a key may do and for how long, sees it once, and can revoke it at any time. Armable never holds a model key.
+ */
+function AccessKeys({ mcpUrl }: { mcpUrl: string }) {
+  const [keys, setKeys] = useState<AccessKey[]>(), [made, setMade] = useState<AccessKey & { key: string }>(), [copied, setCopied] = useState('');
+  const [name, setName] = useState(''), [scopes, setScopes] = useState<string[]>(['observe', 'design', 'propose']), [days, setDays] = useState(30), [busy, setBusy] = useState(false);
+  const load = () => api('GET', '/keys').then(setKeys, () => setKeys([]));
+  useEffect(() => { void load(); }, []);
+  const copy = async (what: string, text: string) => { await navigator.clipboard?.writeText(text).catch(() => {}); setCopied(what); setTimeout(() => setCopied(''), 1500); };
+  const create = async () => {
+    setBusy(true);
+    try { setMade(await api('POST', '/keys', { name: name.trim() || 'My agent', scopes, days })); setName(''); await load(); }
+    catch (error) { toast((error as Error).message, 'bad'); }
+    finally { setBusy(false); }
+  };
+  const revoke = async (key: AccessKey) => {
+    if (!confirm(`Revoke “${key.name}”? Apps using it stop at once.`)) return;
+    try { await api('DELETE', `/keys/${key.id}`); } catch { /* already gone */ }
+    if (made?.id === key.id) setMade(undefined);
+    toast('Key revoked', 'info'); await load();
+  };
+  return (
+    <>
+      <h2 className="lu-sub" id="keys">Access keys</h2>
+      <p className="lu-hint">For apps that can’t sign in: Qwen, OpenRouter, a local model. Choose what a key may do and for how long; revoke it any time. Your AI keys stay with your app.</p>
+      {made && (
+        <div className="lu-card lu-key-made" role="status">
+          <h3>Copy your key now. You won’t see it again.</h3>
+          <button className="lu-address" onClick={() => copy('key', made.key)} aria-label="Copy the key">{made.key}<span>{copied === 'key' ? <Check size={15} /> : <Copy size={15} />}</span></button>
+          <p className="lu-hint">Add Armable to your app as a remote MCP server: the address {mcpUrl} and the header <code>Authorization: Bearer</code> with this key. Most apps take settings like these:</p>
+          <pre className="lu-key-settings">{keySettings(mcpUrl, made.key)}</pre>
+          <div className="lu-row"><button className="lu-btn" onClick={() => copy('settings', keySettings(mcpUrl, made.key))}>{copied === 'settings' ? <Check size={14} /> : <Copy size={14} />} Copy settings</button><button className="lu-btn" onClick={() => { setMade(undefined); void load(); }}>Done</button></div>
+        </div>
+      )}
+      {keys && keys.length > 0 && <ul className="lu-assistants lu-access-keys">{keys.map(k => (
+        <li key={k.id} className={k.expiresAt < Date.now() ? 'is-expired' : ''}><KeyRound size={15} /><div><b>{k.name}</b><span>…{k.hint} · {k.scopes.map(s => SCOPE[s]?.[1] ?? s).join(' · ')} · {until(k.expiresAt)}{k.lastUsedAt ? ` · used ${ago(k.lastUsedAt)}` : ' · not used yet'}</span></div><button className="lu-btn" onClick={() => revoke(k)}>Revoke</button></li>
+      ))}</ul>}
+      <div className="lu-card lu-grant lu-key-new">
+        <input className="lu-text" value={name} onChange={e => setName(e.target.value)} placeholder="Name it, like “Qwen3 on my laptop”" aria-label="Key name" maxLength={40} />
+        <nav className="lu-chips" aria-label="What the key may do">{Object.entries(SCOPE).map(([scope, [Icon, label]]) => (
+          <button key={scope} className={scopes.includes(scope) ? 'is-on' : ''} aria-pressed={scopes.includes(scope)} onClick={() => setScopes(scopes.includes(scope) ? scopes.filter(s => s !== scope) : [...scopes, scope])}><Icon size={14} />{label}</button>
+        ))}</nav>
+        <div className="lu-row">
+          <label className="lu-tempo">Lasts<select value={days} onChange={e => setDays(Number(e.target.value))}>{DAYS.map(([d, label]) => <option key={d} value={d}>{label}</option>)}</select></label>
+          <button className="lu-btn is-primary" disabled={busy || !scopes.length} onClick={create}><KeyRound size={14} /> Create key</button>
+        </div>
+        <p className="lu-hint">A key never approves a change: you still approve each one here.</p>
+      </div>
+    </>
   );
 }
 
