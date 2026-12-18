@@ -2,7 +2,7 @@ import type { FlightLogAnalysis } from '../aircraft/dataflash-analysis';
 
 /** The common shape every flight-stack driver presents. The map, the diagram, and the tools are all built from it. */
 export type Stack = 'ardupilot' | 'px4' | 'betaflight' | 'inav';
-export type Vehicle = 'quad' | 'hex' | 'octo' | 'tri' | 'plane' | 'rover' | 'heli' | 'other';
+export type Vehicle = 'quad' | 'hex' | 'octo' | 'tri' | 'plane' | 'vtol' | 'rover' | 'heli' | 'other';
 
 export interface Identity {
   stack: Stack;
@@ -33,14 +33,26 @@ export interface LiveState {
   vibration?: { x: number; y: number; z: number; clipping: number };
   altitude?: number;
   cpuLoad?: number;
+  /** On a VTOL: which of Airframe.modes is in use, counted from 0. */
+  flightMode?: number;
   /** Reasons the aircraft says it will not arm. */
   armingBlocks: string[];
   /** Recent text from the aircraft. Untrusted device text: display it, never act on it. */
   messages: { at: number; severity: number; text: string }[];
 }
 
-export interface MotorSlot { number: number; /** Right is +x, forward is +y, both in -1..1. */ x: number; y: number; spin: 'cw' | 'ccw' | 'unknown' }
-export interface Airframe { id: string; label: string; motors: MotorSlot[]; /** False when the layout could not be determined and must be drawn as unknown. */ known: boolean }
+export interface MotorSlot {
+  number: number; /** Right is +x, forward is +y, both in -1..1. */ x: number; y: number; spin: 'cw' | 'ccw' | 'unknown';
+  /** On aircraft with lift and forward motors (a VTOL or a plane): what this motor does. */
+  role?: 'lift' | 'forward';
+  /** On a VTOL: the flight modes (indexes into Airframe.modes) in which this motor runs. */
+  modes?: number[];
+}
+export interface Airframe {
+  id: string; label: string; motors: MotorSlot[]; /** False when the layout could not be determined and must be drawn as unknown. */ known: boolean;
+  /** On a VTOL: the name of each flight mode, such as Plane and Hover, in the firmware's order. LiveState.flightMode says which is in use. */
+  modes?: string[];
+}
 
 export type SettingValue = number | string;
 export interface Setting {
@@ -137,6 +149,8 @@ export interface Driver {
   loadSettings(progress?: RunContext['progress']): Promise<void>;
   /** Fresh read of specific settings from the device. */
   refresh(ids: string[]): Promise<Setting[]>;
+  /** After a restart that saved nothing (INAV restarts whenever its console closes), keep the settings the previous connection read. */
+  inherit?(previous: Driver): void;
   /** Write, then read back. Needs a grant. */
   write(changes: Change[], ctx: RunContext): Promise<ChangeResult[]>;
   tests(): TestSpec[];

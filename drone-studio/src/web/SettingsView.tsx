@@ -16,6 +16,8 @@ export function SettingsView() {
   const parts = useMemo(() => [...new Set(settings.map(s => s.part))], [settings]);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const rows = useMemo(() => settings.filter(s => (!filter || s.part === filter) && words.every(w => `${s.id} ${s.title ?? ''} ${s.group} ${s.description ?? ''}`.toLowerCase().includes(w))), [settings, filter, query]);
+  // A name shown more than once (one per mixer profile, say) carries its group, so the rows can be told apart.
+  const twice = useMemo(() => { const seen = new Map<string, number>(); for (const s of rows) seen.set(s.title ?? s.name, (seen.get(s.title ?? s.name) ?? 0) + 1); return seen; }, [rows]);
   const snapshots = docs.filter(d => d.kind === 'snapshot');
   const backup = snap.tests.find(t => t.id === 'settings.snapshot');
   const compare = async (doc: DocMeta) => {
@@ -62,7 +64,7 @@ export function SettingsView() {
         {rows.slice(0, limit).map(s => (
           <div key={s.id} role="listitem" className={`lu-rowitem${open === s.id ? ' is-open' : ''}`}>
             {open === s.id ? <div className="lu-rowopen"><SettingControl setting={s} />{s.description && <p className="lu-desc">{s.description}</p>}</div>
-              : <button className="lu-rowbtn" onClick={() => setOpen(s.id)}><span className="lu-rowname">{s.title ?? s.name}</span><code>{s.name}</code><span className="lu-rowvalue">{optionLabel(s, s.value)}{s.unit ? ` ${s.unit}` : ''}</span></button>}
+              : <button className="lu-rowbtn" onClick={() => setOpen(s.id)}><span className="lu-rowname">{s.title ?? s.name}{(twice.get(s.title ?? s.name) ?? 0) > 1 && <span className="lu-rowgroup"> · {s.group}</span>}</span><code>{s.name}</code><span className="lu-rowvalue">{optionLabel(s, s.value)}{s.unit ? ` ${s.unit}` : ''}</span></button>}
           </div>
         ))}
         {rows.length > limit && <button className="lu-link lu-all" onClick={() => setLimit(limit + 300)}>Show more</button>}

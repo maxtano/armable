@@ -86,13 +86,16 @@ export class Runtime {
     try { await this.open(); }
     catch (error) { this.source = undefined; this.setStatus('idle'); throw error; }
   }
-  private async open() {
+  private async open(previous?: Driver) {
     const transport = await this.source!.open();
     try {
       const protocol = await detect(transport, this.options.detectMs);
-      this.adopt(protocol === 'mavlink'
+      const driver: Driver = protocol === 'mavlink'
         ? await MavlinkDriver.connect(transport, { timing: this.options.mav, now: this.now })
-        : await BetaflightDriver.connect(transport, { timing: this.options.bf, now: this.now }));
+        : await BetaflightDriver.connect(transport, { timing: this.options.bf, now: this.now });
+      // Before anyone sees the new connection, so nothing starts reading the settings again.
+      if (previous) driver.inherit?.(previous);
+      this.adopt(driver);
     } catch (error) { await transport.close().catch(() => {}); throw error; }
   }
   private adopt(driver: Driver) {
@@ -119,7 +122,7 @@ export class Runtime {
     const end = Date.now() + (this.options.reconnectMs ?? 20000);
     while (Date.now() < end && this.source && this.status === 'reconnecting') {
       await sleep(Math.min(400, (this.options.reconnectMs ?? 20000) / 20));
-      try { await this.open(); if (previous && this.driver) this.emit({ type: 'settings' }); return; } catch { /* not back yet */ }
+      try { await this.open(previous); if (previous && this.driver) this.emit({ type: 'settings' }); return; } catch { /* not back yet */ }
     }
     if (this.status === 'reconnecting') this.setStatus('idle');
   }
@@ -192,7 +195,9 @@ export class Runtime {
     if (this.rebootExpected || this.status === 'reconnecting') {
       const saved = results.filter(r => r.ok);
       try {
-        const fresh = await (await this.reconnected()).refresh(saved.map(r => r.id));
+        const d = await this.reconnected();
+        // INAV restarts again when its console closes, so read everything once rather than a few values: the next connection keeps it.
+        const fresh = d.identity.stack === 'inav' && saved.length ? (await this.load(), d.settings().filter(s => saved.some(r => r.id === s.id))) : await d.refresh(saved.map(r => r.id));
         for (const r of saved) {
           // Compare with what the flight controller read back before saving: the request may have been written in
           // another form (an option label, "x,y,on" for an OSD position, a video table preset name).

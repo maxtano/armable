@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 const open: { close(): Promise<void> }[] = [];
 afterEach(async () => { for (const b of open.splice(0)) await b.close(); });
-async function setup(stack: 'ardupilot' | 'betaflight' = 'ardupilot', simOptions: Record<string, unknown> = {}) {
+async function setup(stack: 'ardupilot' | 'betaflight' | 'inav' = 'ardupilot', simOptions: Record<string, unknown> = {}) {
   const services = makeServices();
   const account = await makeAccount(services);
   const bench = await openBench(services, account.id, stack, simOptions);
@@ -26,6 +26,34 @@ describe('the tool surface', () => {
     const text = (definitions + INSTRUCTIONS).toLowerCase();
     for (const forbidden of ['propsremoved', 'areaclear', 'directusb', '"approve"', '"confirmed"', '"grant"']) expect(text).not.toContain(forbidden);
     expect(TOOLS.some(t => /approve|decide|arm|launch|shell|exec|fetch/.test(t.name))).toBe(false);
+  });
+});
+
+describe('an assistant setting up an INAV VTOL', () => {
+  it('finds the VTOL guide, reads both mixer profiles, and sets a whole motor mix in one approval', async () => {
+    const { call, bench } = await setup('inav');
+    const w = await call('get_workspace');
+    expect(w.aircraft).toMatchObject({ stack: 'inav', layout: 'VTOL · 4 lift + 1 forward' });
+    const guide = await call('find', { query: 'Can it figure out how to set up my 4x1 vtol in inav' });
+    expect(guide.hits[0]).toMatchObject({ kind: 'playbook', id: 'play.inav-vtol' });
+    expect(guide.hits[0].steps.some((s: any) => s.use?.arguments?.changes?.some((c: any) => c.id === 'bf.mmix.2'))).toBe(true);
+    await call('read', { ids: ['settings.load'] });
+    // INAV restarts when its console closes; the settings read stay.
+    await until(() => bench.runtime.status === 'connected' && bench.runtime.settings().some(s => s.id === 'bf.mmix.2'), 3000);
+    let layout: any;
+    for (let i = 0; i < 100 && !layout?.flightModes; i++) { layout = (await call('read', { ids: ['airframe.layout'] })).values[0].value; await new Promise(r => setTimeout(r, 20)); }
+    expect(layout).toMatchObject({ flightModes: ['Plane', 'Hover'], flightModeNow: 'Plane' });
+    expect(layout.motors[4]).toMatchObject({ motor: 5, role: 'forward', runsIn: ['Plane', 'Hover'] });
+    const mix = await call('find', { query: 'hover motor mix transition' });
+    expect(mix.hits.some((h: any) => h.id === 'bf.mmix.2')).toBe(true);
+    const p = await call('propose_change', { changes: [{ id: 'bf.mmix.2', value: '1 -1 1 -1 / 1 -1 -1 1 / 1 1 1 1 / 1 1 -1 -1 / -1.25 0 0 0' }], reason: 'Pusher at 25% during transition.' });
+    expect(p.status).toBe('awaiting_approval');
+    const outcome = await bench.approve(p.proposal);
+    expect(outcome).toMatchObject({ ok: true });
+    expect(outcome.changes![0].note).toBe('Saved and confirmed after the restart.');
+    expect((bench.sim as any).mixers[1].mmix[4]).toBe('-1.250 0.000 0.000 0.000');
+    expect((bench.sim as any).mixerProfile).toBe(0);
+    await until(() => bench.runtime.status === 'connected' && bench.runtime.settings().some(s => s.id === 'bf.mmix.2'), 3000);
   });
 });
 

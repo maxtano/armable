@@ -42,6 +42,8 @@ export function Diagram() {
   const part = useStore(s => s.part), motor = useStore(s => s.motor), settings = useStore(s => s.settings);
   const state = snap.state, connected = snap.status === 'connected', live = connected && !!state?.linkOk;
   const frame = snap.airframe;
+  // A VTOL runs some motors only as a plane and others only in hover. Those not running in the current mode are drawn faded.
+  const flightMode = frame?.modes && state?.flightMode !== undefined ? state.flightMode : undefined;
   const motors = frame?.motors ?? [{ number: 1, x: 0.707, y: 0.707, spin: 'unknown' as const }, { number: 2, x: -0.707, y: -0.707, spin: 'unknown' as const }, { number: 3, x: -0.707, y: 0.707, spin: 'unknown' as const }, { number: 4, x: 0.707, y: -0.707, spin: 'unknown' as const }];
   const partClass = (id: PartId, extra?: string) => cls('dg-part', extra, part === id && 'is-selected', marks[id]?.kind === 'reading' && 'is-reading', marks[id]?.kind === 'changed' && 'is-changed',
     proposals.some(p => p.status === 'awaiting_approval' && (p.part === id)) && 'needs-you', !live && 'no-data');
@@ -86,9 +88,10 @@ export function Diagram() {
         const running = output !== undefined && output > 1020;
         const changed = marks[`esc.${m.number}.direction`]?.kind === 'changed';
         const reversed = settings.find(s => s.id === `esc.${m.number}.direction`)?.value;
+        const resting = flightMode !== undefined && !!m.modes && !m.modes.includes(flightMode);
         return (
-          <g key={m.number} transform={`translate(${x} ${y})`} tabIndex={0} role="button" aria-label={`Motor ${m.number}${m.spin !== 'unknown' ? `, turns ${m.spin === 'cw' ? 'clockwise' : 'counter-clockwise'}` : ''}${pending ? ', change waiting for you' : ''}`}
-            className={cls('dg-part dg-motor', part === 'motors' && motor === m.number && 'is-selected', (marks.motors?.kind === 'reading') && 'is-reading', changed && 'is-changed', pending && 'needs-you', !live && 'no-data', running && 'is-running')}
+          <g key={m.number} transform={`translate(${x} ${y})`} tabIndex={0} role="button" aria-label={`Motor ${m.number}${m.role === 'forward' ? ', forward motor' : m.role === 'lift' ? ', lift motor' : ''}${m.spin !== 'unknown' ? `, turns ${m.spin === 'cw' ? 'clockwise' : 'counter-clockwise'}` : ''}${resting ? `, stopped in ${frame!.modes![flightMode!].toLowerCase()} mode` : ''}${pending ? ', change waiting for you' : ''}`}
+            className={cls('dg-part dg-motor', part === 'motors' && motor === m.number && 'is-selected', (marks.motors?.kind === 'reading') && 'is-reading', changed && 'is-changed', pending && 'needs-you', !live && 'no-data', running && 'is-running', resting && 'is-resting')}
             onClick={pick('motors', m.number)} onKeyDown={pick('motors', m.number)} data-motor={m.number}>
             <circle className="dg-hit" r="66" />
             <circle className="dg-disc" r="50" />
@@ -101,7 +104,8 @@ export function Diagram() {
             {pending?.changes && m.spin !== 'unknown' && <g className={cls('dg-spin dg-ghost', m.spin === 'cw' ? 'ccw' : 'cw')}><g transform={m.spin === 'cw' ? 'scale(-1 1)' : undefined}><SpinArrows r={47} ghost /></g></g>}
             <circle className="dg-hub" r="15" />
             <text className="dg-num" y="5">{m.number}</text>
-            {typeof reversed === 'string' && reversed !== 'normal' && <text className="dg-tag" y="82">{reversed === 'reversed' ? 'Reversed' : 'Both ways'}</text>}
+            {typeof reversed === 'string' && reversed !== 'normal' ? <text className="dg-tag" y="82">{reversed === 'reversed' ? 'Reversed' : 'Both ways'}</text>
+              : m.role === 'forward' && <text className="dg-tag dg-side" x="70" y="5">Forward</text>}
             {changed && <circle className="dg-dot" cx="42" cy="-42" r="5" />}
             {pending && <g className="dg-approve" transform="translate(0 -78)"><rect x="-44" y="-14" width="88" height="28" rx="14" /><text y="5">{pending.level === 3 ? 'Start' : 'Approve'}</text></g>}
           </g>
@@ -175,7 +179,7 @@ export function Diagram() {
         <text className="dg-label" y="38">{snap.demo ? 'Demo' : 'USB'}</text>
       </g>
 
-      {connected && id && <text className="dg-caption" x={CX} y="668">{[id.craftName, `${id.firmware} ${id.version}`, frame?.label].filter(Boolean).join('  ·  ')}</text>}
+      {connected && id && <text className="dg-caption" x={CX} y="668">{[id.craftName, `${id.firmware} ${id.version}`, frame?.label, flightMode !== undefined && `${frame!.modes![flightMode]} mode`].filter(Boolean).join('  ·  ')}</text>}
     </svg>
   );
 }
