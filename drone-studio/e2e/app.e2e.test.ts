@@ -194,6 +194,42 @@ describe.skipIf(!ready)('Armable in a browser', () => {
     } finally { await claude.close(); await context.close(); }
   });
 
+  it('makes an access key for an app that cannot sign in, shows it once, and revokes it in one click', async () => {
+    const { page, context, errors } = await signedInPage();
+    await page.click('[data-demo=ardupilot]');
+    await page.waitForSelector('.lu-status.is-connected');
+    await pastGate(page);
+    // The Connect menu sends Qwen, OpenRouter and local models to the keys.
+    await page.click('button[aria-label="Menu"]');
+    await page.click('.lu-menu button:has-text("Your assistant")');
+    await page.click('.lu-connect-link');
+    await page.click('[data-connect=key]');
+    await page.waitForSelector('#keys');
+    await page.fill('input[aria-label="Key name"]', 'Qwen3');
+    await page.click('nav[aria-label="What the key may do"] button:has-text("Edit shows and sounds")');
+    await page.selectOption('.lu-key-new select', '7');
+    await page.click('button:has-text("Create key")');
+    const key = (await page.locator('button[aria-label="Copy the key"]').innerText()).trim();
+    expect(key).toMatch(/^arm_/);
+    expect(await page.locator('.lu-key-settings').innerText()).toContain(`"Authorization": "Bearer ${key}"`);
+    await page.waitForSelector('.lu-access-keys li:has-text("Qwen3"):has-text("Ends in 7 days")');
+    const qwen = await assistant(app.base, key, 'Qwen3');
+    try {
+      await qwen.call('read', { ids: ['settings.load'] });
+      expect((await qwen.call('read', { ids: ['param.RTL_ALT'] })).values[0].value).toBe(1500);
+      expect((await qwen.call('edit', { create: { kind: 'file', name: 'n' }, content: 'x' })).error.code).toBe('not_allowed');
+    } finally { await qwen.close(); }
+    await page.click('button:has-text("Done")');
+    expect(await page.locator('button[aria-label="Copy the key"]').count()).toBe(0);
+    await page.waitForSelector('.lu-access-keys li:has-text("used just now")');
+    page.once('dialog', (d: { accept: () => Promise<void> }) => d.accept());
+    await page.click('.lu-access-keys li:has-text("Qwen3") button:has-text("Revoke")');
+    await page.waitForSelector('.lu-access-keys', { state: 'detached' });
+    await expect(assistant(app.base, key)).rejects.toThrow();
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
   it('lets someone with no drone build one: parts appear live, and the person swaps and compares them', async () => {
     const { page, context, errors } = await signedInPage();
     await page.click('.lu-idle-else button:has-text("Build one")');
@@ -277,7 +313,7 @@ describe.skipIf(!ready)('Armable in a browser', () => {
     await page.waitForSelector('[data-gate]');
     await page.getByRole('button', { name: /Use a coding tool/ }).click();
     const items = page.locator('.lu-connect-menu [role=menuitem]');
-    expect((await items.allInnerTexts()).map((t: string) => t.split('\n')[0])).toEqual(['Claude Code', 'Cursor', 'VS Code', 'Any other agent']);
+    expect((await items.allInnerTexts()).map((t: string) => t.split('\n')[0])).toEqual(['Claude Code', 'Cursor', 'VS Code', 'Any other agent', 'Qwen, OpenRouter, local models']);
     await page.click('[data-connect=agents]');
     await page.waitForSelector('.lu-connect-steps:has-text("Paste it into your agent")');
     const prompt = await page.evaluate(() => navigator.clipboard.readText());

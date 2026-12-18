@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, Bot, Check, ChevronDown, Code2, Copy, MessageCircle, MousePointer2, Sparkles, SquareTerminal } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Bot, Check, ChevronDown, Code2, Copy, KeyRound, MessageCircle, MousePointer2, Sparkles, SquareTerminal } from 'lucide-react';
 import { api } from './cloud';
 import { connectOptions, openBeside, type ConnectOption, type ConnectTarget } from './connectLinks';
-import { refreshMe } from './controller';
+import { go, refreshMe } from './controller';
 import { boot } from './Growth';
-import { get, toast } from './store';
+import { get, toast, useStore } from './store';
 
 const ICON: Record<ConnectTarget, typeof Bot> = { claude: Sparkles, chatgpt: MessageCircle, 'claude-code': SquareTerminal, cursor: MousePointer2, vscode: Code2, agents: Bot };
 const MAIN: ConnectTarget[] = ['claude', 'chatgpt'];
@@ -49,7 +49,9 @@ function useNewAssistant(watching: boolean, onConnected: (name: string) => void)
 export function ConnectMenu({ big, others }: { big?: boolean; /** Everything but Claude, behind a small link: Claude has its own button. */ others?: boolean }) {
   const [open, setOpen] = useState(false), [chosen, setChosen] = useState<ConnectOption>(), [connected, setConnected] = useState<string>();
   const box = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null);
-  const addresses = useAddresses();
+  const addresses = useAddresses(), signedIn = useStore(s => !!s.me?.signedIn);
+  /** Apps that can't sign in (Qwen, OpenRouter, local models) use an access key, made on the assistant page. */
+  const toKeys = () => { setOpen(false); go('connect'); setTimeout(() => document.getElementById('keys')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); };
   const options = (addresses ? connectOptions(addresses.mcpUrl, addresses.skillUrl) : []).filter(o => !others || (o.id !== 'claude' && o.id !== 'chatgpt'));
   useEffect(() => {
     if (!open) return;
@@ -114,6 +116,11 @@ export function ConnectMenu({ big, others }: { big?: boolean; /** Everything but
           {options.filter(o => MAIN.includes(o.id)).map(o => item(o, true))}
           {options.length > 0 && !others && <span className="lu-connect-other">Coding tools and other agents</span>}
           {options.filter(o => !MAIN.includes(o.id)).map(o => item(o, false))}
+          {options.length > 0 && signedIn && (
+            <button role="menuitem" data-connect="key" className="lu-connect-item" onClick={toKeys}>
+              <span className="lu-connect-icon"><KeyRound size={17} /></span><span className="lu-connect-name">Qwen, OpenRouter, local models</span><ArrowRight size={16} />
+            </button>
+          )}
           {!addresses && <p className="lu-connect-next">Loading…</p>}
         </div>
       ))}

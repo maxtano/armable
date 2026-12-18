@@ -13,6 +13,7 @@ export function agentSkill(publicUrl: URL): string {
   const { mcpUrl, appUrl } = onboardingUrls(publicUrl);
   const claudeLink = `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Armable&connectorUrl=${encodeURIComponent(mcpUrl)}`;
   const cursorConfig = JSON.stringify({ mcpServers: { armable: { url: mcpUrl } } }, null, 2);
+  const keyConfig = JSON.stringify({ mcpServers: { armable: { url: mcpUrl, headers: { Authorization: 'Bearer <key from Armable>' } } } }, null, 2);
   const vscodeConfig = JSON.stringify({ servers: { armable: { type: 'http', url: mcpUrl } } }, null, 2);
   return `---
 name: armable
@@ -61,7 +62,8 @@ Answer whatever else they actually asked. Keep the rest to hand, for when they a
 ## 2. Connect, once they have said yes
 
 The MCP server is **${mcpUrl}**. It uses streamable HTTP and OAuth 2.1 with dynamic client registration.
-There is no API key: the person signs in to Armable in a browser and chooses what you may do.
+Armable never asks for an AI or model API key: the person signs in to Armable in a browser and chooses what you may do.
+If your client cannot sign in with OAuth, ask the person for an Armable access key instead (section below).
 
 **If you are a chat assistant** (claude.ai, the Claude apps, ChatGPT) you cannot add a connector yourself, and
 there is nothing to run. Do not try commands or ask about network settings. Reply with only this, and stop:
@@ -91,6 +93,15 @@ ${vscodeConfig}
 \`\`\`
 
 - **Any other MCP client:** add a remote HTTP server named \`armable\` with the address above.
+- **A client that cannot sign in with OAuth** (an agent app on Qwen, OpenRouter or a local model, or your own
+  script): ask the person to open ${appUrl}, go to Your assistant → Access keys, and create a key. They choose what it
+  may do and for how long. Send it on every request as the header \`Authorization: Bearer <key>\`. Many clients take:
+
+\`\`\`json
+${keyConfig}
+\`\`\`
+
+  Ask them to put the key in your client's settings themselves rather than paste it into the chat.
 
 You cannot finish the sign-in yourself. When your client opens an Armable sign-in page, ask the person to sign in
 (or create an account) and press Allow. If you edited a config file, tell the person to restart or reload their client.
