@@ -98,6 +98,13 @@ export function publishFocus(extra: Record<string, unknown> = {}) {
   focusTimer = setTimeout(() => { const s = get(); live?.send({ type: 'focus', focus: { route: s.view, part: s.part, selection: s.motor ? { motor: s.motor } : undefined, ...extra } }); }, 250);
 }
 export function go(view: View, part?: PartId, motor?: number) { set({ view, part, motor }); publishFocus(); }
+/** The assistant page, scrolled to access keys: for agent apps that cannot sign in (Qwen, OpenRouter, local models). */
+export function openKeys() {
+  go('connect');
+  const until = Date.now() + 3000;
+  const find = () => { const el = document.getElementById('keys'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); else if (Date.now() < until) setTimeout(find, 50); };
+  setTimeout(find, 50);
+}
 export function select(part?: PartId, motor?: number) { set({ part, motor }); if (part) clearMark(part); publishFocus(); }
 
 function onServer(message: ServerMessage) {

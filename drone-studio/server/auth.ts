@@ -110,11 +110,12 @@ export class Auth {
     const row = await this.store.get<Account>('accounts', '', account.id);
     if (row) await this.store.put('accounts', '', account.id, { ...row.data, lastSeen: this.now() }, { expectedRev: row.rev }).catch(() => {});
   }
-  /** Delete guest benches nobody has opened for this many days. Returns how many went. */
+  /** Delete guest benches nobody has opened, or used through an access key, for this many days. Returns which went. */
   async purgeGuests(days = 30): Promise<string[]> {
-    const cutoff = this.now() - days * 86400_000, gone: string[] = [];
+    const cutoff = this.now() - days * 86400_000, gone: string[] = [], keyUse = new Map<string, number>();
+    for (const k of await this.store.list<KeyRow>('access_keys', '', 100_000)) keyUse.set(k.data.account, Math.max(keyUse.get(k.data.account) ?? 0, k.data.lastUsedAt ?? 0));
     for (const row of await this.store.list<Account>('accounts', '', 100_000)) {
-      if (row.data.guest && (row.data.lastSeen ?? row.data.createdAt) < cutoff) { await this.deleteAccount(row.id); gone.push(row.id); }
+      if (row.data.guest && Math.max(row.data.lastSeen ?? row.data.createdAt, keyUse.get(row.id) ?? 0) < cutoff) { await this.deleteAccount(row.id); gone.push(row.id); }
     }
     return gone;
   }

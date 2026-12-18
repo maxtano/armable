@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUpRight, Bot, Check, ChevronDown, Code2, Copy, KeyRound, MessageCircle, MousePointer2, Sparkles, SquareTerminal } from 'lucide-react';
 import { api } from './cloud';
 import { connectOptions, openBeside, type ConnectOption, type ConnectTarget } from './connectLinks';
-import { go, refreshMe } from './controller';
+import { openKeys, refreshMe } from './controller';
 import { boot } from './Growth';
 import { get, toast, useStore } from './store';
 
@@ -51,7 +51,7 @@ export function ConnectMenu({ big, others }: { big?: boolean; /** Everything but
   const box = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null);
   const addresses = useAddresses(), signedIn = useStore(s => !!s.me?.signedIn);
   /** Apps that can't sign in (Qwen, OpenRouter, local models) use an access key, made on the assistant page. */
-  const toKeys = () => { setOpen(false); go('connect'); setTimeout(() => document.getElementById('keys')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); };
+  const toKeys = () => { setOpen(false); openKeys(); };
   const options = (addresses ? connectOptions(addresses.mcpUrl, addresses.skillUrl) : []).filter(o => !others || (o.id !== 'claude' && o.id !== 'chatgpt'));
   useEffect(() => {
     if (!open) return;

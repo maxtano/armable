@@ -112,6 +112,19 @@ describe('access keys over time', () => {
     await expect(auth.verify(second.key)).rejects.toThrow();
     expect(await store.list('access_keys', '')).toEqual([]);
   });
+  it('keep a guest bench alive while an app uses its key', async () => {
+    let now = Date.UTC(2026, 0, 1);
+    const auth = new Auth(new MemoryStore(), () => now);
+    const used = await auth.guest(), idle = await auth.guest();
+    const key = await auth.createKey(used.id, 'Local model', ['observe'], 90);
+    now += 25 * 86400_000;
+    await auth.verify(key.key);
+    now += 10 * 86400_000;
+    expect(await auth.purgeGuests(30)).toEqual([idle.id]);
+    now += 31 * 86400_000;
+    expect(await auth.purgeGuests(30)).toEqual([used.id]);
+    await expect(auth.verify(key.key)).rejects.toThrow();
+  });
   it('refuses an unknown key with a hint to make a new one', async () => {
     const auth = new Auth(new MemoryStore());
     await expect(auth.verify('arm_not-a-real-key')).rejects.toThrow(/access key/);

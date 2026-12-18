@@ -230,6 +230,23 @@ describe.skipIf(!ready)('Armable in a browser', () => {
     await context.close();
   });
 
+  it('opens straight to access keys from armable.ai’s “Get an API key”, with no sign-up', async () => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e: Error) => errors.push(e.message));
+    await page.goto(`${app.base}/keys`);
+    await page.waitForSelector('#keys');
+    expect(await page.locator('.st-card').count()).toBe(0);
+    // Scrolled to the keys: the heading and the Create key button are both on screen.
+    await page.waitForFunction(() => { const h = document.getElementById('keys')!.getBoundingClientRect(), b = document.querySelector('.lu-key-new .is-primary')!.getBoundingClientRect(); return h.top >= 0 && b.bottom <= innerHeight; });
+    expect(new URL(page.url()).pathname).toBe('/');
+    await page.click('button:has-text("Create key")');
+    expect((await page.locator('button[aria-label="Copy the key"]').innerText()).trim()).toMatch(/^arm_/);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
   it('lets someone with no drone build one: parts appear live, and the person swaps and compares them', async () => {
     const { page, context, errors } = await signedInPage();
     await page.click('.lu-idle-else button:has-text("Build one")');
