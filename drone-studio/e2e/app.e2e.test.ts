@@ -150,6 +150,50 @@ describe.skipIf(!ready)('Armable in a browser', () => {
     } finally { await claude.close(); await page.close(); }
   });
 
+  it('backs up by itself before an assistant first changes the drone, and puts it back in one click', async () => {
+    const { page, context, errors } = await signedInPage();
+    await page.click('[data-demo=ardupilot]');
+    await page.waitForSelector('.lu-status.is-connected');
+    await pastGate(page);
+    const person = new Browser(app.base);
+    person.cookie = (await context.cookies()).map((c: { name: string; value: string }) => `${c.name}=${c.value}`).join('; ');
+    const grant = await person.connectAssistant('Claude');
+    const claude = await assistant(app.base, grant.access_token!);
+    try {
+      await claude.call('read', { ids: ['settings.load'] });
+      const before = (await claude.call('read', { ids: ['param.RTL_ALT'] })).values[0].value;
+      const proposal = await claude.call('propose_change', { changes: [{ id: 'param.RTL_ALT', value: before + 500 }], reason: 'Return home higher.' });
+      const card = page.locator(`[data-proposal="${proposal.proposal}"]`);
+      await card.waitFor();
+      const waiting = claude.call('wait', { proposal: proposal.proposal, seconds: 30 });
+      await card.getByRole('button', { name: 'Approve' }).click();
+      expect(await waiting).toMatchObject({ status: 'done', result: { ok: true } });
+      // The backup was taken before the change, so it holds the old value.
+      const backups = (await claude.call('read', { ids: ['snapshots'] })).values[0].value;
+      expect(backups).toHaveLength(1);
+      expect(backups[0].name).toMatch(/^Auto backup · /);
+      const diff = (await claude.call('read', { ids: [`snapshot.diff:${backups[0].id}`] })).values[0].value;
+      expect(diff.changed).toEqual([{ id: 'param.RTL_ALT', then: before, now: before + 500 }]);
+      // A second change on the same connection does not take another one.
+      const again = await claude.call('propose_change', { changes: [{ id: 'param.RTL_ALT', value: before + 600 }], reason: 'A little higher.' });
+      const second = page.locator(`[data-proposal="${again.proposal}"]`);
+      await second.waitFor();
+      const done = claude.call('wait', { proposal: again.proposal, seconds: 30 });
+      await second.getByRole('button', { name: 'Approve' }).click();
+      expect((await done).status).toBe('done');
+      expect((await claude.call('read', { ids: ['snapshots'] })).values[0].value).toHaveLength(1);
+      // Put back, from the backup's comparison under All settings.
+      await page.click('[data-view=settings]');
+      await page.click(`.lu-snapshots button:has-text("Auto backup")`);
+      await page.waitForSelector('.lu-diffbox:has-text("1 changed")');
+      page.once('dialog', (d: { accept: () => Promise<void> }) => d.accept());
+      await page.click('.lu-diffbox button:has-text("Put back")');
+      await page.waitForSelector('.lu-diffbox:has-text("0 changed")');
+      expect((await claude.call('read', { ids: ['param.RTL_ALT'] })).values[0].value).toBe(before);
+      expect(errors).toEqual([]);
+    } finally { await claude.close(); await context.close(); }
+  });
+
   it('lets someone with no drone build one: parts appear live, and the person swaps and compares them', async () => {
     const { page, context, errors } = await signedInPage();
     await page.click('.lu-idle-else button:has-text("Build one")');

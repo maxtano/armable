@@ -74,7 +74,7 @@ Browse the catalog with filters for price, brand, rating and fit. Swap any part 
 | **ESCs** | BLHeli_S, Bluejay and AM32: read, configure, flash | Through ArduPilot passthrough |
 | **Firmware** | Flight controller over DFU, ExpressLRS receivers | Flight controller over the bootloader |
 | **Video** | VTX tables, OSD layout editor | — |
-| **Backups** | Snapshot, compare, restore | Snapshot, compare |
+| **Backups** | Automatic before an assistant’s first change, compare, put back in one click, restore from a file | Automatic before an assistant’s first change, compare, put back in one click |
 | **Flight logs** | Blackbox download and analysis | Download and analysis |
 
 Also: a history of every change and test, short-lived permissions for small changes, offline use, drone show storyboards, startup tunes, and a demo drone for each firmware.

@@ -105,10 +105,11 @@ export const PLAYBOOKS: Playbook[] = [
     ],
   },
   {
-    id: 'play.backup', symptom: 'Back up or compare settings', words: ['backup', 'back', 'save', 'copy', 'restore', 'snapshot', 'compare', 'diff', 'changed', 'different'],
+    id: 'play.backup', symptom: 'Back up or compare settings', words: ['backup', 'back', 'save', 'copy', 'restore', 'snapshot', 'compare', 'diff', 'changed', 'different', 'undo', 'revert'],
     steps: [
       { do: 'Take a snapshot. It is saved to the account.', use: { tool: 'run_test', arguments: { id: 'settings.snapshot' } } },
       { do: 'To compare, read the difference against an earlier snapshot.', use: { tool: 'read', arguments: { ids: ['snapshots'] } } },
+      { do: 'Armable saves an "Auto backup" by itself before the first change you make after each connection. To undo your changes, read snapshot.diff:<its id> and propose the "then" values, or point the person to Put back on that backup under All settings.', use: { tool: 'read', arguments: { ids: ['snapshots'] } } },
     ],
   },
   {

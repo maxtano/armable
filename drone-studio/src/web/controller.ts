@@ -7,6 +7,7 @@ import { ardupilotDemo, betaflightDemo, type PortSource } from '../device/sim/de
 import { WebSerialTransport } from '../device/transport';
 import type { Change, Condition, PartId, PromptRequest, TestSpec } from '../device/types';
 import { api, ApiError, flushOutbox, Live, offlineError, queue, type ServerMessage } from './cloud';
+import { backupName, changesDrone } from './backup';
 import { captureView } from './capture';
 import { askHelpful, clearMark, EMPTY_SNAP, get, mark, set, toast, type ProposalCard, type View } from './store';
 
@@ -166,6 +167,7 @@ async function connect(source: PortSource) {
   set({ busy: 'Connecting' });
   try {
     await runtime.connect(source);
+    backedUp = false;
     set({ snap: runtime.snapshot(), settings: [] });
     bench?.flush();
     void log('connect', `Connected ${runtime.snapshot().identity?.firmware ?? 'aircraft'}`, 'link', true);
@@ -181,7 +183,7 @@ export async function connectUsb() {
   await connect(usbSource(transport));
 }
 export const connectDemo = (stack: 'ardupilot' | 'betaflight') => connect(stack === 'ardupilot' ? ardupilotDemo() : betaflightDemo());
-export async function disconnect() { await runtime.disconnect(); set({ snap: EMPTY_SNAP, settings: [], log: undefined, part: undefined, motor: undefined }); bench?.flush(); }
+export async function disconnect() { backedUp = false; await runtime.disconnect(); set({ snap: EMPTY_SNAP, settings: [], log: undefined, part: undefined, motor: undefined }); bench?.flush(); }
 export async function loadSettings() {
   try { await runtime.load(); } catch (error) { toast(words(error), 'bad'); }
   finally { set({ progress: undefined, settings: runtime.settings(), snap: runtime.snapshot() }); bench?.flush(); }
@@ -237,7 +239,7 @@ export async function runTest(spec: TestSpec, args: Record<string, unknown> = {}
     toast(outcome.summary, outcome.ok === false ? 'bad' : outcome.ok ? 'ok' : 'info');
     if (spec.id === 'settings.snapshot' && (outcome.test?.data as { values?: unknown } | undefined)?.values) {
       const id = runtime.snapshot().identity;
-      const doc = { kind: 'snapshot', name: `${id?.craftName ?? id?.firmware ?? 'Aircraft'} · ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`, content: outcome.test!.data };
+      const doc = { kind: 'snapshot', name: backupName(id), content: outcome.test!.data };
       await api('POST', '/docs', doc).then(() => refreshDocs(), error => { if (offlineError(error) || get().me?.offline) queue('POST', '/docs', doc); });
     }
     void log('test', spec.name, spec.part, outcome.ok, { testId: spec.id, args, detail: { summary: outcome.summary } });
@@ -247,11 +249,34 @@ export async function runTest(spec: TestSpec, args: Record<string, unknown> = {}
 }
 export async function stopAll() { await runtime.stop(); toast('Stop sent', 'info'); void log('test', 'Stopped the motors', 'motors', null); }
 
+/**
+ * Before an assistant first changes the drone on this connection, save every setting as a backup, so whatever it does
+ * can be put back with one click. Once per connection: after that the backup is the state before the assistant began.
+ * A backup that cannot be saved is reported and the change still goes ahead, as the person approved; the next change
+ * tries again.
+ */
+let backedUp = false;
+async function backUpFirst(proposal: ProposalLike, busyAfter?: string) {
+  if (backedUp || !changesDrone(proposal, runtime.snapshot().tests)) return;
+  if (!runtime.snapshot().tests.some(t => t.id === 'settings.snapshot')) return;
+  set({ busy: 'Saving a backup' });
+  try {
+    const test = await runtime.run('settings.snapshot', {});
+    if (!(test.data as { values?: unknown } | undefined)?.values) throw new Error(test.summary);
+    const doc = { kind: 'snapshot', name: backupName(runtime.snapshot().identity, true), content: test.data };
+    await api('POST', '/docs', doc).then(() => refreshDocs(), error => { if (offlineError(error) || get().me?.offline) queue('POST', '/docs', doc); else throw error; });
+    backedUp = true;
+    void log('test', 'Saved a backup before changes', 'fc', true, { testId: 'settings.snapshot', detail: { summary: test.summary, auto: true } });
+  } catch (error) { toast(`No backup was saved first. ${words(error)}`, 'bad'); }
+  finally { set({ busy: busyAfter }); }
+}
+
 /** The approve button. The decision is recorded with the person's session, then this tab does the work. */
 export async function approve(card: ProposalCard, confirmed: Condition[]) {
   set({ busy: 'Applying' });
   try {
     const decided = await api('POST', `/proposals/${card.id}/decision`, { approve: true });
+    await backUpFirst(decided as ProposalLike, 'Applying');
     const outcome = await bench!.execute(decided as ProposalLike, confirmed, prompt);
     await api('POST', `/proposals/${card.id}/result`, outcome);
     for (const c of outcome.changes ?? []) if (c.ok) { mark(c.id, 'changed', card.by); const part = partOfId(c.id); if (part) mark(part, 'changed', card.by); }
@@ -266,6 +291,7 @@ export async function decline(card: ProposalCard) {
 /** A proposal your standing permission approved. This tab has the drone, so it carries it out and reports back. */
 async function executeUnderGrant(card: ProposalCard & { grantConditions?: Condition[] }) {
   if (runtime.status !== 'connected') return;
+  await backUpFirst(card as ProposalLike);
   const outcome = await bench!.execute(card as ProposalLike, card.grantConditions ?? [], prompt);
   await api('POST', `/proposals/${card.id}/result`, outcome).catch(() => {});
   for (const c of outcome.changes ?? []) if (c.ok) { mark(c.id, 'changed', card.by); const part = partOfId(c.id); if (part) mark(part, 'changed', card.by); }

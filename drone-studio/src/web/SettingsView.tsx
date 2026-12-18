@@ -3,15 +3,16 @@ import { ArrowRight, Search } from 'lucide-react';
 import type { PartId } from '../device/types';
 import { api } from './cloud';
 import { SettingControl } from './controls';
-import { loadSettings, runTest } from './controller';
+import { backupDiff, restoreChanges } from './backup';
+import { applyChanges, loadSettings, runTest } from './controller';
 import { format, optionLabel, PART_NAME } from './parts';
-import { useStore, type DocMeta } from './store';
+import { get, useStore, type DocMeta } from './store';
 
 /** Every setting the aircraft has, searchable. The exact-work view, one step from any part. */
 export function SettingsView() {
   const settings = useStore(s => s.settings), snap = useStore(s => s.snap), part = useStore(s => s.part), docs = useStore(s => s.docs), busy = useStore(s => !!s.busy);
   const [query, setQuery] = useState(''), [filter, setFilter] = useState<PartId | undefined>(part), [open, setOpen] = useState<string>(), [limit, setLimit] = useState(120);
-  const [diff, setDiff] = useState<{ name: string; rows: { id: string; then: unknown; now: unknown }[] }>();
+  const [diff, setDiff] = useState<{ doc: DocMeta; saved: Record<string, unknown>; rows: { id: string; then: unknown; now: unknown }[] }>();
   const parts = useMemo(() => [...new Set(settings.map(s => s.part))], [settings]);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const rows = useMemo(() => settings.filter(s => (!filter || s.part === filter) && words.every(w => `${s.id} ${s.title ?? ''} ${s.group} ${s.description ?? ''}`.toLowerCase().includes(w))), [settings, filter, query]);
@@ -19,8 +20,15 @@ export function SettingsView() {
   const backup = snap.tests.find(t => t.id === 'settings.snapshot');
   const compare = async (doc: DocMeta) => {
     const saved = (await api('GET', `/docs/${doc.id}`)).content.values as Record<string, unknown>;
-    const same = (a: unknown, b: unknown) => String(a) === String(b) || (Number.isFinite(Number(a)) && Number.isFinite(Number(b)) && Math.abs(Number(a) - Number(b)) <= Math.max(1e-6, Math.abs(Number(b)) * 1e-5));
-    setDiff({ name: doc.name, rows: settings.flatMap(s => { const name = s.id.replace(/^(param|bf)\./, ''); return name in saved && !same(saved[name], s.value) ? [{ id: s.id, then: saved[name], now: s.value }] : []; }) });
+    setDiff({ doc, saved, rows: backupDiff(saved, settings) });
+  };
+  /** Put every setting the backup holds a different value for back, through the same write and readback as any change. */
+  const putBack = async () => {
+    if (!diff?.rows.length) return;
+    const n = diff.rows.length;
+    if (!confirm(`Put back ${n} setting${n === 1 ? '' : 's'} to how they were in ${diff.doc.name}?`)) return;
+    await applyChanges(restoreChanges(diff.saved, settings));
+    setDiff({ ...diff, rows: backupDiff(diff.saved, get().settings) });
   };
   if (snap.status !== 'connected') return <div className="lu-empty"><h2>No drone connected</h2></div>;
   return (
@@ -44,7 +52,9 @@ export function SettingsView() {
       )}
       {diff && (
         <div className="lu-diffbox" role="region" aria-label="Changes since backup">
-          <header><b>{diff.rows.length} changed</b> since {diff.name}<button className="lu-link" onClick={() => setDiff(undefined)}>Close</button></header>
+          <header><b>{diff.rows.length} changed</b> since {diff.doc.name}
+            {diff.rows.length > 0 && <button className="lu-btn" disabled={busy} onClick={putBack}>Put back</button>}
+            <button className="lu-link" onClick={() => setDiff(undefined)}>Close</button></header>
           {diff.rows.slice(0, 40).map(r => <div className="lu-diff" key={r.id}><span className="lu-diff-name">{r.id.replace(/^(param|bf)\./, '')}</span><span className="lu-from">{format(r.then)}</span><ArrowRight size={14} aria-hidden /><span className="lu-to">{format(r.now)}</span></div>)}
         </div>
       )}
