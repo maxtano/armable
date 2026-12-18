@@ -93,7 +93,7 @@
       <span class="w"><span style="--d:.27s">for your</span></span>
       <span class="w"><span class="amb" style="--d:.36s">agent</span></span>
     </h1>
-    <p class="lead hero rise" style="--d:.52s">Drone tools for your agent. Chat with Claude
+    <p class="lead hero rise" style="--d:.52s">Flight tools for your agent. Chat with Claude
        or ChatGPT, and it configures your drone.</p>
 
     <div class="act rise" style="--d:.60s">
@@ -125,8 +125,7 @@
   <div class="howbox">
     <a class="howx" id="howx" href="#" aria-label="Close">&#215;</a>
 
-    <p class="hl">How it works</p>
-    <h2 class="howh" id="howtitle">Tools for your agent.</h2>
+    <h2 class="howh" id="howtitle">Flight tools for your agent.</h2>
     <p class="howl">Chat with Claude or ChatGPT. It configures your drone.</p>
 
     <!-- What using it looks like, drawn as the chat it happens in: you say what is wrong, your
@@ -153,17 +152,12 @@
         <span>Chat. It sets up your drone.</span></li>
     </ol>
 
+    <!-- The prompt is in the HTML, hidden, so it is there with JavaScript off and a crawler can
+         read it; the button copies it. -->
     <div class="ask needs-app">
-      <div class="askr">
-        <button class="btn" id="start" type="button">Copy the prompt</button>
-        <span class="askn" id="askn" role="status">Then paste it in your agent.</span>
-      </div>
-      <details class="askd" id="askd"><summary>See the prompt</summary>
-        <pre id="askt">Set up Armable for my FPV drone: read __ARMABLE_URL__/agent-onboarding/SKILL.md, connect it to you one step at a time, then start the built-in demo drone.</pre>
-      </details>
+      <pre id="askt" hidden>Set up Armable for my FPV drone: read __ARMABLE_URL__/agent-onboarding/SKILL.md, connect it to you one step at a time, then start the built-in demo drone.</pre>
+      <button class="btn" id="start" type="button"><svg class="ci" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg><span id="startl">Copy the prompt</span></button>
     </div>
-
-    <p class="hown needs-app">Free &#183; Chrome or Edge &#183; Betaflight, INAV, ArduPilot, PX4</p>
     <p class="hown no-app">This copy of the page has no hosted app behind it.
        <a href="https://github.com/maxtano/armable#run-it">Run Armable yourself</a></p>
   </div>
@@ -579,23 +573,28 @@ if(cform&&csend&&cnote&&window.fetch&&window.FormData){
    because the links are the part we do not control: ChatGPT rewrites ?q= away, claude.ai asks for
    a login first, and nothing a page can run will tell it whether a desktop app is installed. */
 var askt=document.getElementById('askt'),copy=document.getElementById('start'),
-    said=document.getElementById('askn');
-if(askt&&copy&&said){
+    lab=document.getElementById('startl');
+if(askt&&copy&&lab){
+  var again;
+  function say(t){
+    lab.textContent=t; clearTimeout(again);
+    again=setTimeout(function(){ lab.textContent='Copy the prompt'; },2500);
+  }
   copy.addEventListener('click',function(){
     var text=askt.textContent.replace(/\s+/g,' ').trim();
-    function ok(){ said.textContent='Copied. Paste it into your agent and send it.'; }
-    /* No clipboard permission, or no clipboard API: select it so the next keystroke copies it. */
-    function pick(){
-      try{
-        var d=document.getElementById('askd'); if(d)d.open=true;
-        var r=document.createRange();r.selectNodeContents(askt);
-        var sel=getSelection();sel.removeAllRanges();sel.addRange(r);
-        said.textContent='Selected - press '+(/Mac/.test(navigator.platform)?'\u2318':'Ctrl')+'C.';
-      }catch(e){ said.textContent='Select the prompt above and copy it.'; }
+    function ok(){ say('Copied. Paste it in your agent'); }
+    /* No clipboard API, or no permission for it: the old copy command, then a box to copy from. */
+    function old(){
+      var ta=document.createElement('textarea'),done=false;
+      ta.value=text; ta.setAttribute('readonly',''); ta.style.position='fixed'; ta.style.opacity='0';
+      document.body.appendChild(ta); ta.select();
+      try{ done=document.execCommand('copy'); }catch(e){}
+      document.body.removeChild(ta);
+      if(done) ok(); else window.prompt('Copy this prompt:',text);
     }
     if(navigator.clipboard&&navigator.clipboard.writeText)
-      navigator.clipboard.writeText(text).then(ok,pick);
-    else pick();
+      navigator.clipboard.writeText(text).then(ok,old);
+    else old();
   });
 }
 })();

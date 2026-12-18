@@ -221,7 +221,7 @@ body:not([data-app=""]) .no-app { display: none; }
   .chat.off .cr,.chat.off .ok{animation:none}
 
   /* ---------- the three steps ---------- */
-  .steps{list-style:none;margin:0 0 1rem;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
+  .steps{list-style:none;margin:0 0 1.1rem;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
   .steps li{position:relative;display:grid;justify-items:center;align-content:start;gap:.45rem;
             text-align:center;padding:.85rem .4rem .75rem;border:1px solid var(--rule);border-radius:12px;
             font-size:.8rem;line-height:1.3;color:var(--ink)}
@@ -236,10 +236,10 @@ body:not([data-app=""]) .no-app { display: none; }
   /* The prompt, shown as what it is: text to take away. Monospace because it is going into a chat
      box verbatim, and wrapped rather than scrolled - a horizontal scrollbar hides half of a thing
      whose whole job is to be read before it is trusted. */
-  .ask{margin:0 0 .9rem}
-  .askd{margin-top:.7rem}
-  .askd summary{cursor:pointer;font-size:.76rem;color:var(--faint);width:max-content}
-  .askd summary:hover{color:var(--mut)}
+  .ask{margin:0}
+  .ask .btn{width:100%;justify-content:center}
+  .ask .ci{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;
+           stroke-linecap:round;stroke-linejoin:round;flex:none}
   .ask pre{margin:.55rem 0 0;background:var(--ground);border:1px solid var(--rule);padding:.75rem .85rem;font-family:var(--mono);font-size:.76rem;line-height:1.6;
            color:var(--ink);white-space:pre-wrap;word-break:break-word}
   .askr{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .8rem}
