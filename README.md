@@ -72,6 +72,7 @@ Browse the catalog with filters for price, brand, rating and fit. Swap any part 
 | **Live readings** | Attitude, battery, radio, motors, GPS, sensors, arming blocks | Plus vibration, EKF and status messages |
 | **Settings** | Every value, with ranges and readback | Every parameter, with readback |
 | **Tests** | Health checks, motor spin, calibration | Plus level, gyro, barometer and arming checks |
+| **Airframes** | Quads to octos. On INAV, planes and VTOLs too: both mixer profiles, motor and servo mixes, servo check | Multicopter frames from the frame settings |
 | **ESCs** | BLHeli_S, Bluejay and AM32: read, configure, flash | Through ArduPilot passthrough |
 | **Firmware** | Flight controller over DFU, ExpressLRS receivers | Flight controller over the bootloader |
 | **Video** | VTX tables, OSD layout editor | — |

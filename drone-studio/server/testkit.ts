@@ -2,7 +2,7 @@ import { Bench, type ProposalOutcome } from '../src/bench/bench';
 import { Runtime, type RuntimeOptions } from '../src/device/runtime';
 import type { ArdupilotSim } from '../src/device/sim/ardupilot';
 import type { BetaflightSim } from '../src/device/sim/betaflight';
-import { ardupilotDemo, betaflightDemo } from '../src/device/sim/demo';
+import { ardupilotDemo, betaflightDemo, inavDemo } from '../src/device/sim/demo';
 import type { Condition } from '../src/device/types';
 import { Services, ToolError, type Account } from './services';
 import { MemoryStore, type Store } from './store';
@@ -33,10 +33,10 @@ export async function callTool(services: Services, account: string, name: string
 }
 
 /** A whole bench in one process: a simulated aircraft, the runtime, and the tab link wired straight into a hub. */
-export async function openBench(services: Services, account: string, stack: 'ardupilot' | 'betaflight' = 'ardupilot', simOptions: Record<string, unknown> = {}) {
+export async function openBench(services: Services, account: string, stack: 'ardupilot' | 'betaflight' | 'inav' = 'ardupilot', simOptions: Record<string, unknown> = {}) {
   // realHardware: the simulator, presented as a real drone rather than the demo.
   const { realHardware, ...sim } = simOptions;
-  const source = stack === 'ardupilot' ? ardupilotDemo({ tickMs: 10, ...sim }) : betaflightDemo(sim);
+  const source = stack === 'ardupilot' ? ardupilotDemo({ tickMs: 10, ...sim }) : stack === 'inav' ? inavDemo(sim) : betaflightDemo(sim);
   if (realHardware) source.demo = false;
   const runtime = new Runtime(FAST);
   const hub = services.hub(account);
@@ -130,13 +130,13 @@ export async function assistant(base: string, token: string, name = 'Claude') {
   };
 }
 /** An Armable browser tab with a simulated drone plugged in, talking to the server over a real WebSocket. */
-export async function openTab(browser: Browser, stack: 'ardupilot' | 'betaflight' = 'ardupilot', simOptions: Record<string, unknown> = {}) {
+export async function openTab(browser: Browser, stack: 'ardupilot' | 'betaflight' | 'inav' = 'ardupilot', simOptions: Record<string, unknown> = {}) {
   const ws = new WebSocket(browser.base.replace('http', 'ws') + '/live', { headers: { cookie: browser.cookie, origin: browser.base } });
   await new Promise<void>((resolve, reject) => { ws.once('open', () => resolve()); ws.once('error', reject); });
   const events: { event: string; data: any }[] = [];
   // realHardware: the simulator, presented as a real drone rather than the demo.
   const { realHardware, ...sim } = simOptions;
-  const source = stack === 'ardupilot' ? ardupilotDemo({ tickMs: 10, ...sim }) : betaflightDemo(sim);
+  const source = stack === 'ardupilot' ? ardupilotDemo({ tickMs: 10, ...sim }) : stack === 'inav' ? inavDemo(sim) : betaflightDemo(sim);
   if (realHardware) source.demo = false;
   const runtime = new Runtime(FAST);
   const send = (message: unknown) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message)); };

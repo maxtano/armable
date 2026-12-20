@@ -58,7 +58,7 @@ export interface BetaflightSimOptions {
 export class BetaflightSim {
   settings: Record<string, Def> = structuredClone(BETAFLIGHT_SETTINGS);
   /** What is stored in flash. `save` copies the live settings here; a restart copies them back. */
-  private saved: { settings: Record<string, Def>; features: string[]; serial: Record<string, string>; aux: Record<string, string>; map: string; vtx: string[] };
+  protected saved: { settings: Record<string, Def>; features: string[]; serial: Record<string, string>; aux: Record<string, string>; map: string; vtx: string[]; extra?: unknown };
   features = new Set(['RX_SERIAL', 'TELEMETRY', 'OSD', 'AIRMODE', 'ANTI_GRAVITY', 'GPS']);
   serial: Record<string, string> = { '0': '1 115200 57600 0 115200', '1': '64 115200 57600 0 115200', '2': '2 115200 57600 0 115200', '5': '1024 115200 57600 0 115200' };
   aux: Record<string, string> = { '0': '0 0 1700 2100 0 0', '1': '1 1 1300 1700 0 0', '2': '13 2 1700 2100 0 0', '3': '35 3 1700 2100 0 0' };
@@ -82,13 +82,16 @@ export class BetaflightSim {
   receiver = new ElrsReceiverSim();
   /** Set by `serialpassthrough`: every byte now goes to the receiver until the board is power-cycled. */
   passthrough?: { port: string; baud: number };
-  private port?: LoopbackEnd;
+  protected port?: LoopbackEnd;
   private msp = new MspParser();
-  private cli = false;
+  protected cli = false;
   private line = '';
-  private tick = 0;
+  protected tick = 0;
+  /** The request being answered came as MSP v2, so the answer goes back as v2. */
+  private v2 = false;
+  protected variant = 'BTFL';
 
-  constructor(private options: BetaflightSimOptions = {}) {
+  constructor(protected options: BetaflightSimOptions = {}) {
     this.battery = options.battery ?? 16.1;
     this.rxLoss = options.rxLoss ?? false;
     for (const [name, value] of Object.entries(options.stored ?? {})) if (this.settings[name]) this.settings[name].value = value as never;
@@ -99,17 +102,21 @@ export class BetaflightSim {
   }
   /** No receiver signal: forced by the test, or because the receiver protocol in effect does not match the receiver. */
   get signalLost() { return this.rxLoss || (!!this.options.receiver && String(this.saved.settings.serialrx_provider?.value) !== this.options.receiver); }
-  private snapshot() { return { settings: structuredClone(this.settings), features: [...this.features], serial: { ...this.serial }, aux: { ...this.aux }, map: this.map, vtx: [...this.vtxTable] }; }
+  protected snapshot() { return { settings: structuredClone(this.settings), features: [...this.features], serial: { ...this.serial }, aux: { ...this.aux }, map: this.map, vtx: [...this.vtxTable], extra: this.saveExtra() }; }
+  /** Extra state a subclass keeps in flash. */
+  protected saveExtra(): unknown { return undefined; }
+  protected loadExtra(_extra: unknown) {}
   /** Plug the (re)started flight controller into a port. */
   attach(port: LoopbackEnd) {
     this.passthrough = undefined;
     this.port = port; this.cli = false; this.line = ''; this.msp = new MspParser(); this.escBank.active = false;
     port.onData(chunk => this.receive(chunk));
   }
-  private write(bytes: Uint8Array) { if (this.port?.open) void this.port.write(bytes).catch(() => {}); }
-  private print(text: string) { this.write(fromAscii(text.replace(/\n/g, '\r\n'))); }
-  private reboot() {
+  protected write(bytes: Uint8Array) { if (this.port?.open) void this.port.write(bytes).catch(() => {}); }
+  protected print(text: string) { this.write(fromAscii(text.replace(/\n/g, '\r\n'))); }
+  protected reboot() {
     this.reboots++;
+    this.loadExtra(this.saved.extra);
     this.settings = structuredClone(this.saved.settings); this.features = new Set(this.saved.features);
     this.serial = { ...this.saved.serial }; this.aux = { ...this.saved.aux }; this.map = this.saved.map; this.vtxTable = [...this.saved.vtx];
     this.motors.fill(1000);
@@ -122,15 +129,16 @@ export class BetaflightSim {
     if (this.escBank.active) { const reply = this.escBank.handle(chunk); if (reply?.length) this.write(reply); return; }
     if (this.cli) return this.console(latin1(chunk));
     if (chunk.length === 1 && chunk[0] === 0x23) { this.cli = true; this.print('\nEntering CLI Mode, type \'exit\' to return, or \'help\'\n\n# '); return; }
-    for (const frame of this.msp.push(chunk)) if (frame.direction === '<') this.request(frame.command, frame.payload);
+    for (const frame of this.msp.push(chunk)) if (frame.direction === '<') { this.v2 = frame.version === 2; this.request(frame.command, frame.payload); }
   }
-  private reply(command: number, payload: Uint8Array = new Uint8Array(0)) { this.write(encodeMsp(command, payload, '>')); }
-  private request(command: number, payload: Uint8Array) {
+  protected reply(command: number, payload: Uint8Array = new Uint8Array(0)) { this.write(this.v2 ? encodeMspV2(command, payload, '>') : encodeMsp(command, payload, '>')); }
+  protected fail(command: number) { this.write(this.v2 ? encodeMspV2(command, new Uint8Array(0), '!') : encodeMsp(command, new Uint8Array(0), '!')); }
+  protected request(command: number, payload: Uint8Array) {
     const w = new Writer();
     const [major, minor, patch] = this.options.version ?? [4, 5, 1];
     switch (command) {
       case MSP.API_VERSION: return this.reply(command, Uint8Array.of(0, 1, 46));
-      case MSP.FC_VARIANT: return this.reply(command, fromAscii('BTFL'));
+      case MSP.FC_VARIANT: return this.reply(command, fromAscii(this.variant));
       case MSP.FC_VERSION: return this.reply(command, Uint8Array.of(major, minor, patch));
       case MSP.BOARD_INFO: { const name = fromAscii('SPEEDYBEEF405V4'); return this.reply(command, w.bytes(fromAscii('S405')).u16(0).u8(2).u8(0).u8(9).bytes(fromAscii('STM32F405')).u8(name.length).bytes(name).done()); }
       case MSP.NAME: return this.reply(command, fromAscii(this.settings.craft_name.value));
@@ -165,7 +173,7 @@ export class BetaflightSim {
       case MSP.MAG_CALIBRATION: this.calibrations.push('compass'); return this.reply(command);
       case MSP.SET_PASSTHROUGH: { const reply = this.escBank.handle(encodeMsp(245)); if (reply) this.write(reply); return; }
       case MSP.REBOOT: this.reply(command, payload); if (payload[0] === 1) { this.inBootloader = true; const port = this.port; setTimeout(() => port?.drop('device entered bootloader'), 5); } else this.reboot(); return;
-      default: return this.write(encodeMsp(command, new Uint8Array(0), '!'));
+      default: return this.fail(command);
     }
   }
   private console(text: string) {
@@ -180,13 +188,13 @@ export class BetaflightSim {
       this.print(`${command}\n${out}${out ? '\n' : ''}\n# `);
     }
   }
-  private describe(name: string): string {
+  protected describe(name: string): string {
     const d = this.settings[name];
     const head = d.scope ? `${d.scope} 0\n` : '';
     const allowed = d.options ? `Allowed values: ${d.options.join(', ')}` : d.min !== undefined ? `Allowed range: ${d.min} - ${d.max}` : 'Array length: 16';
     return `${head}${name} = ${d.value}\n${allowed}\nDefault value: ${BETAFLIGHT_SETTINGS[name].value}\n`;
   }
-  private dump(diff: boolean): string {
+  protected dump(diff: boolean): string {
     const lines = ['', '# version', '# Betaflight / STM32F405 (S405) 4.5.1 Oct 10 2024 / 03:21:04 (77d01ba3b) MSP API: 1.46', '', '# start the command batch', 'batch start', '', 'board_name SPEEDYBEEF405V4', 'manufacturer_id SPBE', '', '# feature'];
     for (const f of FEATURES) if (this.features.has(f) || !diff) lines.push(`feature ${this.features.has(f) ? '' : '-'}${f}`);
     lines.push('', '# serial', ...Object.entries(this.serial).map(([id, v]) => `serial ${id} ${v}`), '', '# aux', ...Object.entries(this.aux).map(([id, v]) => `aux ${id} ${v}`), '', `map ${this.map}`, '', '# master');
@@ -195,7 +203,7 @@ export class BetaflightSim {
     lines.push(...of(undefined), '', 'profile 0', '', '# profile 0', ...of('profile'), '', 'rateprofile 0', '', '# rateprofile 0', ...of('rateprofile'), '', '# end the command batch', 'batch end', '');
     return lines.join('\n');
   }
-  private execute(command: string): string | null {
+  protected execute(command: string): string | null {
     let m: RegExpMatchArray | null;
     if (command === 'dump' || command === 'dump all') return this.dump(false);
     if (command === 'diff' || command === 'diff all') return this.dump(true);
@@ -250,6 +258,7 @@ export class BetaflightSim {
     if (command === 'profile 0' || command === 'rateprofile 0') return command;
     if (command === 'save') { this.saved = this.snapshot(); this.print('save\nSaving\nRebooting'); this.reboot(); return null; }
     if (command === 'exit' || command === 'exit noreboot') {
+      this.loadExtra(this.saved.extra);
       this.settings = structuredClone(this.saved.settings); this.features = new Set(this.saved.features);
       this.serial = { ...this.saved.serial }; this.aux = { ...this.saved.aux }; this.map = this.saved.map; this.vtxTable = [...this.saved.vtx];
       if (command === 'exit' || this.options.rebootOnExit) { this.print('Leaving CLI mode, unsaved changes lost.\nRebooting'); this.reboot(); return null; }

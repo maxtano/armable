@@ -1,4 +1,4 @@
-import { betaflightFrame } from '../airframe';
+import { activeRules, betaflightFrame, inavFrame, INAV_PLATFORMS, modeName, type InavMixer, type MotorRule } from '../airframe';
 import { ascii, deferred, DeviceError, latin1, Reader, round, sleep, Writer } from '../bytes';
 import { escSettings, ESC_TIMING, FourWay, type EscRead, type EscTiming } from '../esc/fourway';
 import { flashEscs, readAllEscs, writeEscChanges, type EscSession } from '../esc/session';
@@ -15,7 +15,7 @@ import {
 import { decodeOsd, OSD_NAMES, parseOsdValue } from './osd';
 import { checkEspImage, elrsCommand, EspLoader, SYNC_FRAME } from '../flash/esp';
 import { frequency, parseVtxTable, presetName, validateVtxTable, vtxTableCommands, VTX_PRESETS, type VtxTable } from './vtx';
-import { ARMING_EXPECTED, ARMING_FLAGS, ARMING_WORDS, parseDump, parseGet, restoreLines, safeName, safeValue, toSetting, type GetInfo } from './cli';
+import { ARMING_EXPECTED, ARMING_FLAGS, ARMING_WORDS, MIXER_NOTES, MIXER_TITLES, joinRules, MMIX_NOTE, parseDump, parseGet, restoreLines, safeName, safeValue, sameRules, SERVO_NOTE, SMIX_NOTE, splitRules, toSetting, type GetInfo } from './cli';
 
 /**
  * Betaflight and INAV. MSP carries identity and live readings; the text console carries every setting.
@@ -28,6 +28,21 @@ export interface BfTiming { mspMs: number; cliMs: number; cliIdleMs: number; pol
 export const BF_TIMING: BfTiming = { mspMs: 800, cliMs: 8000, cliIdleMs: 150, pollMs: 100, rebootMs: 1500, esc: ESC_TIMING };
 const SENSORS: [number, string][] = [[1, 'accel'], [2, 'baro'], [4, 'compass'], [8, 'gps'], [32, 'gyro']];
 const FEATURE_3D = 1 << 12, FEATURE_GPS = 1 << 7;
+const INAV_SENSORS: [number, string][] = [[1, 'accel'], [2, 'baro'], [4, 'compass'], [8, 'gps']];
+/** INAV runtime_config.h: why the flight controller will not arm, by bit. Bit 20 is the console itself. */
+const INAV_BLOCKS: [number, string][] = [
+  [6, 'Inside a no-fly geozone'], [7, 'Failsafe is active'], [8, 'The aircraft is not level enough'], [9, 'Sensors are calibrating'], [10, 'Processor load is too high'],
+  [11, 'Navigation is not safe to arm (a navigation mode is on, or the first waypoint is too far)'], [12, 'Compass is not calibrated'], [13, 'Accelerometer is not calibrated'],
+  [14, 'Arm switch is on'], [15, 'A sensor has failed'], [16, 'Failsafe switch is on'], [18, 'No signal from the receiver'], [19, 'Throttle is not at minimum'],
+  [21, 'OSD menu is open'], [22, 'OSD menu is open'], [23, 'Roll or pitch stick is not centred'], [24, 'Servo autotrim is on'], [25, 'Out of memory'], [26, 'A setting is invalid'],
+  [27, 'A motor or servo output failed to start'], [28, 'Prearm switch is not on'], [29, 'DShot beeper is on'], [30, 'Landing was detected'],
+];
+const INAV_MODES: [string, string][] = [['NAV RTH', 'Return to home'], ['NAV WP', 'Waypoints'], ['NAV POSHOLD', 'Position hold'], ['NAV CRUISE', 'Cruise'], ['NAV COURSE HOLD', 'Course hold'],
+  ['NAV ALTHOLD', 'Altitude hold'], ['NAV LAUNCH', 'Launch'], ['MANUAL', 'Manual'], ['ANGLE', 'Angle'], ['HORIZON', 'Horizon']];
+/** Settings INAV keeps once per mixer profile, and the mix lines. Changing one means switching to its profile, which INAV stores at once. */
+const PROFILE_LINE = /^bf\.(mixer\.[12]\.[a-z0-9_]+|mmix\.[12]|smix\.[12])$/;
+const MIX_LIST = /^bf\.(mmix|smix)\.[12]$/;
+const SERVO_LINE = /^bf\.servo\.\d{1,2}$/;
 
 export class BetaflightDriver extends DriverBase implements Driver {
   identity: Identity = { stack: 'betaflight', firmware: 'Betaflight', version: 'unknown', vehicle: 'quad' };
@@ -42,6 +57,8 @@ export class BetaflightDriver extends DriverBase implements Driver {
   private mixer?: number;
   private yawReversed = false;
   private motorCount = 4;
+  /** INAV: the mixer read over MSP at connect, used until the full settings are read. */
+  private inav?: { platforms: (string | undefined)[]; inverted: boolean; current: number; motors: MotorRule[][]; maxMotors: number; maxServos: number; boxNames: string[] };
   private features = 0;
   private values = new Map<string, { value: string; scope?: string; at: number }>();
   private info = new Map<string, GetInfo>();
@@ -58,6 +75,8 @@ export class BetaflightDriver extends DriverBase implements Driver {
   private tickCount = 0;
   private closedReason?: string;
   private expectingReboot = false;
+  /** The flight controller restarted after the console closed without saving, so its settings are as read. */
+  private restartedUnsaved = false;
   private lastEmit = 0;
 
   private constructor(private transport: ByteTransport, private timing: BfTiming, private now: () => number) {
@@ -144,9 +163,44 @@ export class BetaflightDriver extends DriverBase implements Driver {
     if (motor && motor.length >= 7) this.motorCount = motor[6] || 4;
     const feature = await this.request(MSP.FEATURE_CONFIG).catch(() => undefined);
     if (feature?.length === 4) this.features = new Reader(feature).u32();
-    const count = this.airframe().motors.length;
-    this.identity.vehicle = count === 6 ? 'hex' : count === 8 ? 'octo' : count === 3 ? 'tri' : 'quad';
+    if (this.identity.stack === 'inav') await this.readInavMixer();
+    this.setVehicle();
     await this.pollOnce(true);
+  }
+
+  /** INAV: which mixer profile is in use, the aircraft type, both profiles' motor mixes, and the names of the modes. */
+  private async readInavMixer() {
+    const v2 = (command: number) => this.request(command, undefined, this.timing.mspMs, true).catch(() => undefined);
+    const status = await v2(MSP.INAV_STATUS), mixer = await v2(MSP.INAV_MIXER), mix = await v2(MSP.COMMON_MOTOR_MIXER), names = await v2(MSP.BOXNAMES);
+    const maxMotors = mixer && mixer.length >= 9 ? mixer[7] : 8, current = status && status.length >= 16 ? status[status.length - 1] : 0;
+    const blocks: MotorRule[][] = [];
+    if (mix && maxMotors) {
+      const r = new Reader(mix), n = () => Math.round(r.u16() - 2000) / 1000;
+      while (r.left >= maxMotors * 8) blocks.push(Array.from({ length: maxMotors }, () => ({ throttle: n(), roll: n(), pitch: n(), yaw: n() })));
+    }
+    // The first block is the profile in use, the second the other one.
+    const platforms: (string | undefined)[] = [];
+    platforms[current] = mixer && mixer.length >= 4 ? INAV_PLATFORMS[mixer[3]] : undefined;
+    this.inav = {
+      platforms, inverted: mixer?.[0] === 1, current, maxMotors, maxServos: mixer && mixer.length >= 9 ? mixer[8] : 16,
+      motors: current === 1 && blocks.length > 1 ? [blocks[1], blocks[0]] : blocks, boxNames: names ? ascii(names).split(';').filter(Boolean) : [],
+    };
+  }
+  /** INAV mixer profiles: from the full settings once read, else from what MSP gave at connect. */
+  private inavProfiles(): InavMixer[] {
+    const fromDump = [1, 2].filter(p => this.lines.has(`bf.mmix.${p}`) || this.lines.has(`bf.mixer.${p}.platform_type`));
+    if (fromDump.length) return fromDump.map(p => ({
+      platform: this.lines.get(`bf.mixer.${p}.platform_type`)?.value,
+      rules: splitRules(this.lines.get(`bf.mmix.${p}`)?.value ?? '').map(([throttle, roll, pitch, yaw]) => ({ throttle, roll, pitch, yaw })),
+    }));
+    const inav = this.inav!;
+    // MSP gives the type of the profile in use only. Guess the other from its mix: roll or pitch on a motor means it hovers.
+    const guess = (rules: MotorRule[]) => activeRules(rules).some(r => r.throttle > 0 && (Math.abs(r.roll) > 0.01 || Math.abs(r.pitch) > 0.01)) ? 'MULTIROTOR' : 'AIRPLANE';
+    return inav.motors.map((rules, i) => ({ platform: inav.platforms[i] ?? guess(rules), rules }));
+  }
+  private setVehicle() {
+    const frame = this.airframe(), count = frame.motors.length;
+    this.identity.vehicle = frame.modes ? 'vtol' : frame.id.startsWith('inav-plane') ? 'plane' : frame.id.startsWith('inav-tricopter') || count === 3 ? 'tri' : count === 6 ? 'hex' : count === 8 ? 'octo' : 'quad';
   }
 
   // ---- Live readings ------------------------------------------------------------------------------------------
@@ -164,7 +218,8 @@ export class BetaflightDriver extends DriverBase implements Driver {
   private async pollOnce(slow: boolean) {
     const att = new Reader(await this.request(MSP.ATTITUDE));
     this.live.attitude = { roll: att.i16() / 10, pitch: -att.i16() / 10, yaw: att.i16() };
-    if (slow) {
+    if (slow && this.identity.stack === 'inav') await this.pollInavStatus();
+    else if (slow) {
       const s = new Reader(await this.request(MSP.STATUS_EX));
       s.skip(4);
       const sensors = s.u16(), flags = s.u32();
@@ -180,6 +235,8 @@ export class BetaflightDriver extends DriverBase implements Driver {
       const names = ARMING_FLAGS.slice(0, flagCount).filter((_, i) => disable & (1 << i));
       this.live.armingBlocks = names.filter(n => !ARMING_EXPECTED.has(n)).map(n => ARMING_WORDS[n] ?? n);
       this.live.sensors.receiver = names.includes('RXLOSS') ? 'bad' : 'ok';
+    }
+    if (slow) {
       const battery = await this.request(MSP.BATTERY_STATE).catch(() => undefined);
       if (battery && battery.length >= 9) {
         const b = new Reader(battery);
@@ -199,8 +256,30 @@ export class BetaflightDriver extends DriverBase implements Driver {
     }
     if (this.now() - this.lastEmit > 90 || slow) { this.lastEmit = this.now(); this.emit({ type: 'state' }); }
   }
+  /** INAV's own status: STATUS_EX has another layout there and is going away. */
+  private async pollInavStatus() {
+    const s = new Reader(await this.request(MSP.INAV_STATUS, undefined, this.timing.mspMs, true));
+    s.skip(4);
+    const sensors = s.u16();
+    this.live.cpuLoad = s.u16();
+    s.skip(1);
+    const flags = s.u32(), boxes = s.bytesOf(Math.max(0, s.left - 1)), mixerProfile = s.left ? s.u8() : 0;
+    const active = new Set((this.inav?.boxNames ?? []).filter((_, i) => boxes[i >> 3] & (1 << (i & 7))));
+    this.live.armed = (flags & 4) !== 0;
+    const mode = INAV_MODES.find(([name]) => active.has(name))?.[1] ?? 'Acro';
+    this.live.mode = this.live.armed ? `${mode}${active.has('MIXER TRANSITION') ? ' · transition' : ''}` : 'Disarmed';
+    for (const [bit, key] of INAV_SENSORS) this.live.sensors[key] = sensors & bit ? 'ok' : 'absent';
+    this.live.sensors.gyro = sensors & 0x8000 ? 'bad' : 'ok';
+    this.live.armingBlocks = INAV_BLOCKS.filter(([bit]) => flags & (1 << bit)).map(([, words]) => words).filter((w, i, all) => all.indexOf(w) === i);
+    this.live.sensors.receiver = flags & (1 << 18) ? 'bad' : 'ok';
+    if (this.inav) this.inav.current = mixerProfile;
+    if (this.airframe().modes) this.live.flightMode = mixerProfile;
+  }
   state() { return this.live; }
-  airframe(): Airframe { return betaflightFrame(this.mixer, this.yawReversed, this.motorCount); }
+  airframe(): Airframe {
+    if (this.identity.stack === 'inav' && this.inav) return inavFrame(this.inavProfiles(), this.inav.current, this.inav.inverted);
+    return betaflightFrame(this.mixer, this.yawReversed, this.motorCount);
+  }
 
   // ---- Console ------------------------------------------------------------------------------------------------
 
@@ -240,11 +319,12 @@ export class BetaflightDriver extends DriverBase implements Driver {
     this.expectingReboot = true;
     await this.transport.write(new TextEncoder().encode('exit noreboot\n')).catch(() => {});
     await sleep(this.timing.cliIdleMs * 2);
-    if (this.closedReason) return;
+    if (this.closedReason) { this.restartedUnsaved = true; return; }
     this.mode = 'msp';
     this.msp.reset();
     const alive = await this.request(MSP.API_VERSION, undefined, this.timing.rebootMs).then(() => true, () => false);
     this.expectingReboot = false;
+    if (!alive) this.restartedUnsaved = true;
     if (!alive && !this.closedReason) { this.expectingReboot = true; await sleep(this.timing.rebootMs); this.expectingReboot = false; if (!this.closedReason) await this.request(MSP.API_VERSION).catch(() => {}); }
   }
   private async withCli<T>(fn: () => Promise<T>): Promise<T> {
@@ -256,6 +336,14 @@ export class BetaflightDriver extends DriverBase implements Driver {
   // ---- Settings -----------------------------------------------------------------------------------------------
 
   settingsLoaded() { return this.loaded; }
+  inherit(previous: Driver) {
+    if (!(previous instanceof BetaflightDriver) || !previous.restartedUnsaved || previous.loaded !== 'complete' || previous.identity.uid !== this.identity.uid || this.loaded !== 'none') return;
+    this.values = new Map(previous.values); this.info = new Map(previous.info); this.lines = new Map(previous.lines);
+    this.backup = previous.backup; this.vtx = previous.vtx; this.escReads = previous.escReads; this.loaded = 'complete';
+    if (this.inav && previous.inav) this.inav.current = this.inav.current ?? previous.inav.current;
+    this.setVehicle();
+    this.emit({ type: 'settings' });
+  }
   settings(): Setting[] {
     const out: Setting[] = [...this.values].map(([name, v]) => toSetting(name, v.value, v.scope, this.info.get(name), v.at));
     for (const [id, line] of this.lines) {
@@ -264,7 +352,9 @@ export class BetaflightDriver extends DriverBase implements Driver {
       else if (kind === 'serial') out.push({ id, name: `serial ${key}`, part: 'ports', group: 'Serial ports', value: line.value, type: 'text', title: `Port ${key}`, at: line.at,
         description: 'Function mask, then MSP, GPS, telemetry and blackbox baud rates. Mask bits: 1 MSP, 2 GPS, 64 serial receiver, 128 blackbox, 1024 ESC sensor, 2048 SmartAudio, 4096 Tramp, 131072 MSP displayport.' });
       else if (kind === 'aux') out.push({ id, name: `aux ${key}`, part: 'receiver', group: 'Modes', value: line.value, type: 'text', title: `Mode slot ${key}`, at: line.at,
-        description: 'Mode id, aux channel (0 is AUX1), range start, range end, logic, linked mode. Mode ids: 0 arm, 1 angle, 2 horizon, 13 beeper, 26 blackbox, 27 failsafe, 28 air mode, 35 flip over after crash, 36 prearm.' });
+        description: this.identity.stack === 'inav'
+          ? 'Mode id, aux channel (0 is AUX1, channel 5), range start, range end. Mode ids: 0 arm, 1 angle, 2 horizon, 3 altitude hold, 10 return to home, 11 position hold, 12 manual, 13 beeper, 27 failsafe, 28 waypoints, 29 air mode, 51 prearm, 62 mixer profile 2 (VTOL: switch between plane and hover), 63 mixer transition (VTOL: spin the forward motor or tilt, to gain speed).'
+          : 'Mode id, aux channel (0 is AUX1), range start, range end, logic, linked mode. Mode ids: 0 arm, 1 angle, 2 horizon, 13 beeper, 26 blackbox, 27 failsafe, 28 air mode, 35 flip over after crash, 36 prearm.' });
       else if (kind === 'map') out.push({ id, name: 'map', part: 'receiver', group: 'Receiver', value: line.value, type: 'text', title: 'Channel map', at: line.at });
     }
     for (const read of this.escReads) if (read.block) out.push(...escSettings(read.info, read.block));
@@ -274,7 +364,43 @@ export class BetaflightDriver extends DriverBase implements Driver {
       s.part = 'osd'; s.group = 'OSD layout'; s.title = `${OSD_NAMES[key] ?? key.replace(/_/g, ' ')} position`;
       s.description = `Now at column ${p.x}, row ${p.y}, ${p.profiles & 1 ? 'shown' : 'hidden'}. Set "x,y", "x,y,on" or "x,y,off".`;
     }
-    return out.sort((a, b) => a.id.localeCompare(b.id));
+    out.sort((a, b) => a.id.localeCompare(b.id));
+    // The mixer comes after, profile by profile, so each reads as one block.
+    return this.identity.stack === 'inav' ? [...out, ...this.mixerSettings()] : out;
+  }
+  /**
+   * INAV's mixer, as settings in the Motors part: each mixer profile's own settings, motor mix and servo mix, then the servo outputs.
+   * On a VTOL the profiles are named by what they fly as (Plane, Hover). One empty rule is offered after each list, to add a motor or servo.
+   */
+  private mixerSettings(): Setting[] {
+    const profiles = this.inavProfiles(), vtol = !!this.airframe().modes, out: Setting[] = [];
+    const used = new Set<number>();
+    const running = (p: number) => activeRules(profiles[p - 1]?.rules ?? []).some(r => r.throttle > 0);
+    // A VTOL's profiles are named by what they fly as. Otherwise the profile in use is just the mixer.
+    const group = (p: number) => vtol ? `Mixer profile ${p} · ${modeName(profiles[p - 1]?.platform, p - 1)}`
+      : !running(p) ? `Mixer profile ${p} · not in use` : p === (this.inav?.current ?? 0) + 1 ? 'Mixer' : `Mixer profile ${p}`;
+    const text = (id: string, name: string, p: number, title: string, value: string, at: number, description: string): Setting =>
+      ({ id, name, part: 'motors', group: group(p), scope: `mixer_profile ${p}`, title, value, type: 'text', at, description });
+    const first = (id: string) => /\.platform_type$/.test(id) ? 0 : /^bf\.mmix/.test(id) ? 1 : /^bf\.smix/.test(id) ? 2 : 3;
+    for (const p of [1, 2]) {
+      for (const [id, line] of [...this.lines].sort(([a], [b]) => first(a) - first(b) || a.localeCompare(b))) {
+        const [, kind, n, key] = id.split('.');
+        if (Number(n) !== p) continue;
+        if (kind === 'mixer') {
+          const base = toSetting(key, line.value, undefined, this.info.get(key), line.at);
+          out.push({ ...base, id, name: key, part: 'motors', group: group(p), scope: `mixer_profile ${p}`, title: MIXER_TITLES[key] ?? key.replace(/_/g, ' '), description: MIXER_NOTES[key], unit: key === 'mixer_switch_trans_timer' ? '×0.1 s' : base.unit });
+        } else if (kind === 'mmix') out.push(text(id, 'mmix', p, 'Motor mix', line.value, line.at, MMIX_NOTE));
+        else if (kind === 'smix') { for (const r of splitRules(line.value)) used.add(r[0]); out.push(text(id, 'smix', p, 'Servo mix', line.value, line.at, SMIX_NOTE)); }
+      }
+    }
+    // Servo outputs are shared. Show the ones a rule drives or that were changed from the default.
+    for (const [id, line] of this.lines) {
+      const m = id.match(/^bf\.servo\.(\d+)$/);
+      // A plane or VTOL also shows the first eight, so a servo can be set up before a rule drives it.
+      if (m && (used.has(Number(m[1])) || line.value !== '1000 2000 1500 100' || (used.size > 0 && Number(m[1]) < 8)))
+        out.push({ id, name: `servo ${m[1]}`, part: 'motors', group: 'Servo outputs', title: `Servo ${Number(m[1]) + 1}`, value: line.value, type: 'text', at: line.at, description: SERVO_NOTE });
+    }
+    return out;
   }
   private async readVtx() {
     const text = await this.cli('vtxtable');
@@ -306,6 +432,17 @@ export class BetaflightDriver extends DriverBase implements Driver {
     for (const [id, value] of Object.entries(dump.aux)) this.lines.set(`bf.aux.${id}`, { value, at });
     if (dump.map) this.lines.set('bf.map', { value: dump.map, at });
     if (dump.board && !this.identity.board) this.identity.board = dump.board;
+    if (this.identity.stack !== 'inav') return;
+    for (const id of [...this.lines.keys()]) if (/^bf\.(mixer|mmix|smix|servo)\./.test(id)) this.lines.delete(id);
+    for (const [p, mixer] of Object.entries(dump.mixer)) {
+      for (const [name, value] of Object.entries(mixer.settings)) this.lines.set(`bf.mixer.${p}.${name}`, { value, at });
+      const list = (rules: Record<string, string>) => joinRules(Object.entries(rules).sort(([a], [b]) => Number(a) - Number(b)).map(([, v]) => v));
+      this.lines.set(`bf.mmix.${p}`, { value: list(mixer.mmix), at });
+      this.lines.set(`bf.smix.${p}`, { value: list(mixer.smix), at });
+    }
+    for (const [n, value] of Object.entries(dump.servo)) this.lines.set(`bf.servo.${n}`, { value, at });
+    if (this.inav && dump.selected.mixer_profile) this.inav.current = Number(dump.selected.mixer_profile) - 1;
+    this.setVehicle();
   }
   private async readFeatures() {
     const enabled = new Set((await this.cli('feature')).replace(/^Enabled:\s*/i, '').split(/\s+/).filter(Boolean));
@@ -319,7 +456,8 @@ export class BetaflightDriver extends DriverBase implements Driver {
       try {
         await this.withCli(async () => {
           progress?.('Reading settings');
-          this.absorbDump(await this.cli('dump', 30000));
+          // INAV: `dump all` has both mixer profiles. Plain `dump` has only the one in use.
+          this.absorbDump(await this.cli(this.identity.stack === 'inav' ? 'dump all' : 'dump', 30000));
           // `get` with no name lists every setting with its allowed values and range.
           progress?.('Reading allowed values');
           for (const info of parseGet(await this.cli('get', 30000))) this.info.set(info.name, info);
@@ -336,6 +474,7 @@ export class BetaflightDriver extends DriverBase implements Driver {
     const [, kind, key] = id.split('.');
     if (kind === 'feature') { await this.readFeatures(); return this.lines.get(id)?.value; }
     if (kind === 'map') { const m = (await this.cli('map')).match(/([A-Z]{4}\d{4})/); if (m) this.lines.set(id, { value: m[1], at: this.now() }); return m?.[1]; }
+    if (PROFILE_LINE.test(id) || SERVO_LINE.test(id)) return this.readMixLine(id);
     const text = await this.cli(kind);
     for (const line of text.split('\n')) {
       const m = line.trim().match(kind === 'serial' ? /^serial (\S+) (.+)$/ : /^aux (\d+) (.+)$/);
@@ -343,7 +482,52 @@ export class BetaflightDriver extends DriverBase implements Driver {
     }
     return this.lines.get(`bf.${kind}.${key}`)?.value;
   }
-  private isLine(id: string) { return /^bf\.(feature|serial|aux)\.[\w.]+$/.test(id) || id === 'bf.map'; }
+  /** Read one mixer line in the mixer profile now selected in the console. INAV lists a mix up to its first empty rule. */
+  private async readMixLine(id: string): Promise<string | undefined> {
+    const [, kind, a, b] = id.split('.');
+    const at = this.now();
+    if (kind === 'mixer') { const hit = parseGet(await this.cli(`get ${safeName(b)}`)).find(g => g.name === b); if (hit) { this.info.set(b, hit); this.lines.set(id, { value: hit.value, at }); } return hit?.value; }
+    const text = await this.cli(kind);
+    const found = new Map<number, string>();
+    for (const line of text.split('\n')) { const m = line.trim().match(new RegExp(`^${kind} (\\d+) (.+)$`)); if (m) found.set(Number(m[1]), m[2].trim().split(/\s+/).join(' ')); }
+    if (kind === 'servo') {
+      for (const [n, v] of found) this.lines.set(`bf.servo.${n}`, { value: v, at });
+      return found.get(Number(a));
+    }
+    const value = joinRules([...found].sort(([x], [y]) => x - y).map(([, v]) => v));
+    this.lines.set(id, { value, at });
+    return value;
+  }
+  /** Check a mixer value before it reaches the console, and give the commands that set it. A mix is replaced whole. */
+  private mixCommands(id: string, value: string): string[] {
+    const [, kind, a, b] = id.split('.');
+    const motors = this.inav?.maxMotors ?? 8, servos = this.inav?.maxServos ?? 16;
+    if (kind === 'mixer') return [`set ${safeName(b)} = ${safeValue(value)}`];
+    const rules = splitRules(value);
+    if (kind === 'mmix') {
+      if (rules.some(r => r.length !== 4 || !r.every(Number.isFinite))) throw new DeviceError('invalid', 'Each motor rule is four numbers: throttle, roll, pitch, yaw. Separate motors with /.', MMIX_NOTE);
+      if (rules.length > motors) throw new DeviceError('invalid', `This flight controller has motors 1 to ${motors}.`);
+      if (rules.some(r => r[0] < -2 || r[0] > 1 || r.slice(1).some(v => v < -2 || v > 2))) throw new DeviceError('invalid', 'Throttle goes from -2 to 1; roll, pitch and yaw from -2 to 2.');
+      const zero = rules.findIndex(r => r[0] === 0);
+      if (zero >= 0) throw new DeviceError('invalid', `Throttle 0 on motor ${zero + 1} would end the motor list there.`, 'Use -1 to keep a motor stopped in this mode and hold its place. To remove the last motors, leave them off the end.');
+      return ['mmix reset', ...rules.map((r, i) => `mmix ${i} ${r.map(v => v.toFixed(3)).join(' ')}`)];
+    }
+    if (kind === 'smix') {
+      const full = rules.map(r => r.length === 4 ? [...r, -1] : r);
+      if (full.some(r => r.length !== 5 || !r.every(Number.isInteger))) throw new DeviceError('invalid', 'Each servo rule is servo, input, rate, speed and, optionally, logic condition, as whole numbers. Separate rules with /.', SMIX_NOTE);
+      if (full.length > 2 * servos) throw new DeviceError('invalid', `This flight controller takes up to ${2 * servos} servo rules.`);
+      const bad = full.findIndex(([servo, input, rate, speed, condition]) => servo < 0 || servo >= servos || input < 0 || input > 60 || rate < -1000 || rate > 1000 || speed < 0 || speed > 255 || condition < -1 || condition > 63);
+      if (bad >= 0) throw new DeviceError('invalid', `Servo rule ${bad + 1} is out of range.`, SMIX_NOTE);
+      const zero = full.findIndex(r => r[2] === 0);
+      if (zero >= 0) throw new DeviceError('invalid', `Rate 0 on servo rule ${zero + 1} would end the rule list there.`, 'Leave the rule out instead.');
+      return ['smix reset', ...full.map((r, i) => `smix ${i} ${r.join(' ')}`)];
+    }
+    const n = value.trim().split(/[\s,]+/).map(Number);
+    if (n.length !== 4 || !n.every(Number.isInteger) || n.slice(0, 3).some(v => v < 500 || v > 2500) || n[3] < -125 || n[3] > 125 || Number(a) >= servos)
+      throw new DeviceError('invalid', 'A servo output is minimum, maximum and centre in µs (500 to 2500), then rate in % (-125 to 125).', SERVO_NOTE);
+    return [`servo ${a} ${n.join(' ')}`];
+  }
+  private isLine(id: string) { return /^bf\.(feature|serial|aux)\.[\w.]+$/.test(id) || id === 'bf.map' || PROFILE_LINE.test(id) || SERVO_LINE.test(id); }
   private async getOne(name: string): Promise<GetInfo> {
     const hit = parseGet(await this.cli(`get ${safeName(name)}`)).find(g => g.name === name);
     if (!hit) throw new DeviceError('invalid', `This firmware has no setting called ${name}.`);
@@ -353,8 +537,15 @@ export class BetaflightDriver extends DriverBase implements Driver {
   }
   async refresh(ids: string[]): Promise<Setting[]> {
     return this.exclusive('reading settings', async () => {
-      const wanted = ids.filter(id => id.startsWith('bf.'));
-      if (wanted.length) await this.withCli(async () => { for (const id of wanted) { if (id === 'bf.vtxtable') await this.readVtx(); else if (this.isLine(id)) await this.readLine(id); else await this.getOne(id.slice(3)).catch(() => {}); } });
+      // INAV restarts whenever its console closes. Once everything is read, answer from what was read rather than restart it;
+      // a write still checks the value on the board before changing it.
+      const wanted = this.identity.stack === 'inav' && this.loaded === 'complete' ? [] : ids.filter(id => id.startsWith('bf.'));
+      // Reading another mixer profile directly would mean switching to it, which INAV stores at once. A full dump reads both without switching.
+      const mixer = wanted.filter(id => PROFILE_LINE.test(id) || SERVO_LINE.test(id));
+      if (wanted.length) await this.withCli(async () => {
+        if (mixer.length) this.absorbDump(await this.cli('dump all', 30000));
+        for (const id of wanted) { if (mixer.includes(id)) continue; if (id === 'bf.vtxtable') await this.readVtx(); else if (this.isLine(id)) await this.readLine(id); else await this.getOne(id.slice(3)).catch(() => {}); }
+      });
       this.emit({ type: 'settings', ids });
       const all = this.settings();
       return ids.flatMap(id => all.find(s => s.id === id) ?? []);
@@ -366,13 +557,28 @@ export class BetaflightDriver extends DriverBase implements Driver {
       this.ready();
       const results: ChangeResult[] = [];
       const escChanges = changes.filter(c => c.id.startsWith('esc.'));
-      const cliChanges = changes.filter(c => c.id.startsWith('bf.'));
+      // Group INAV mixer profile changes by profile, so the console switches at most there and back.
+      const profileOf = (id: string) => PROFILE_LINE.test(id) ? Number(id.split('.')[2]) : 0;
+      const cliChanges = changes.filter(c => c.id.startsWith('bf.')).sort((a, b) => profileOf(a.id) - profileOf(b.id));
       for (const c of changes.filter(c => !c.id.startsWith('esc.') && !c.id.startsWith('bf.'))) results.push({ id: c.id, before: null, requested: c.value, after: null, ok: false, note: 'Unknown setting.' });
       if (escChanges.length) { const { reads, results: r } = await writeEscChanges(this.session, ctx, this.now, escChanges, this.escReads); this.escReads = reads; results.push(...r); }
       if (cliChanges.length) {
         let wrote = 0;
         await this.enterCli();
+        // INAV mixer profiles: switch only when a change needs another profile, and always switch back before saving or leaving.
+        let original: number | undefined, active: number | undefined;
+        const useProfile = async (p: number) => {
+          if (original === undefined) {
+            const m = (await this.cli('mixer_profile')).match(/mixer_profile (\d)/);
+            if (!m) throw new DeviceError('unsupported', 'This flight controller has no mixer profiles.');
+            original = active = Number(m[1]);
+          }
+          if (active === p) return;
+          if (!(await this.cli(`mixer_profile ${p}`)).includes(`mixer_profile ${p}`)) throw new DeviceError('rejected', `The flight controller did not switch to mixer profile ${p}.`);
+          active = p;
+        };
         try {
+          try {
           for (const change of cliChanges) {
             try {
               if (change.id === 'bf.vtxtable') {
@@ -390,9 +596,21 @@ export class BetaflightDriver extends DriverBase implements Driver {
                 continue;
               }
               const osd = /^bf\.osd_[a-z0-9_]+_pos$/.test(change.id);
-              const value = osd ? String(parseOsdValue(change.value, Number(this.values.get(change.id.slice(3))?.value ?? 0))) : safeValue(change.value);
-              let before: string | undefined, after: string | undefined, command: string;
-              if (this.isLine(change.id)) {
+              // A mix is checked number by number and never reaches the console as given, so it may be longer than one value.
+              const list = MIX_LIST.test(change.id);
+              const value = osd ? String(parseOsdValue(change.value, Number(this.values.get(change.id.slice(3))?.value ?? 0))) : list ? String(change.value).trim() : safeValue(change.value);
+              let before: string | undefined, after: string | undefined, command: string, commands: string[] | undefined, intended = value;
+              const mix = PROFILE_LINE.test(change.id) || SERVO_LINE.test(change.id);
+              if (mix) {
+                if (this.identity.stack !== 'inav') throw new DeviceError('unsupported', 'Mixer profiles are an INAV setting.');
+                commands = this.mixCommands(change.id, value);
+                command = commands[commands.length - 1];
+                // What the mix will read back as: a servo rule without a logic condition gets -1.
+                if (list) intended = joinRules(commands.slice(1).map(c => c.split(' ').slice(2).join(' ')));
+                if (PROFILE_LINE.test(change.id)) await useProfile(Number(change.id.split('.')[2]));
+                before = await this.readLine(change.id);
+                if (before === undefined) throw new DeviceError('invalid', `${change.id} does not exist on this flight controller.`);
+              } else if (this.isLine(change.id)) {
                 const [, kind, key] = change.id.split('.');
                 before = await this.readLine(change.id);
                 if (before === undefined) throw new DeviceError('invalid', `${change.id} does not exist on this flight controller.`);
@@ -403,21 +621,34 @@ export class BetaflightDriver extends DriverBase implements Driver {
                 before = (await this.getOne(name)).value;
                 command = `set ${name} = ${value}`;
               }
-              if (change.expected !== undefined && String(change.expected).toLowerCase() !== before.toLowerCase())
+              if (change.expected !== undefined && (list || SERVO_LINE.test(change.id) ? !sameRules(before, String(change.expected)) : String(change.expected).toLowerCase() !== before.toLowerCase()))
                 throw new DeviceError('stale', `${change.id} is now ${before}, not ${change.expected}. Nothing was written.`);
               ctx.progress?.(`Writing ${change.id.slice(3)}`);
-              const answer = await this.cli(command);
+              let answer = '';
+              for (const c of commands ?? [command]) { answer = await this.cli(c); if (/error|invalid|unknown|not found|out of range/i.test(answer) && !/ set to /i.test(answer)) break; }
+              if (list && !sameRules(await this.readLine(change.id), intended) && before !== undefined) {
+                // A mix is replaced rule by rule. If it did not land whole, put the old one back.
+                for (const c of before ? this.mixCommands(change.id, before) : [`${change.id.split('.')[1]} reset`]) await this.cli(c);
+                await this.readLine(change.id);
+                throw new DeviceError('rejected', `The flight controller did not take that ${change.id.includes('mmix') ? 'motor' : 'servo'} mix, so the previous one was put back.`, answer.slice(0, 120) || undefined);
+              }
               if (/error|invalid|unknown|not found|out of range/i.test(answer) && !/ set to /i.test(answer)) {
                 const info = this.info.get(change.id.slice(3));
                 const allowed = info?.options ? `Allowed: ${info.options.join(', ')}.` : info?.min !== undefined ? `Allowed: ${info.min} to ${info.max}.` : undefined;
                 throw new DeviceError('invalid', `The flight controller refused ${value} for ${change.id.slice(3)}.`, allowed);
               }
               after = this.isLine(change.id) ? await this.readLine(change.id) : (await this.getOne(change.id.slice(3))).value;
-              const ok = after !== undefined && (after.toLowerCase() === (this.isLine(change.id) && change.id.includes('.feature.') ? value.toUpperCase() : value).toLowerCase() || Number(after) === Number(value));
+              const ok = list ? sameRules(after, intended) : SERVO_LINE.test(change.id) ? sameRules(after, command.split(' ').slice(2).join(' ')) : after !== undefined && (after.toLowerCase() === (this.isLine(change.id) && change.id.includes('.feature.') ? value.toUpperCase() : value).toLowerCase() || Number(after) === Number(value));
               if (ok) wrote++;
               results.push({ id: change.id, before, requested: change.value, after: after ?? null, ok, note: ok ? 'Saved. The flight controller restarts to apply it.' : 'The flight controller kept a different value.' });
             } catch (error) {
               results.push({ id: change.id, before: null, requested: change.value, after: null, ok: false, note: error instanceof DeviceError && error.hint ? `${error.message} ${error.hint}` : error instanceof Error ? error.message : 'Write failed.' });
+            }
+          }
+          } finally {
+            if (original !== undefined && active !== original && !this.closedReason) {
+              const back = await this.cli(`mixer_profile ${original}`).catch(() => '');
+              if (!back.includes(`mixer_profile ${original}`)) for (const r of results) r.note = `${r.note ?? ''} Armable could not switch back to mixer profile ${original}: check it before flying.`.trim();
             }
           }
           if (wrote) {
@@ -430,7 +661,8 @@ export class BetaflightDriver extends DriverBase implements Driver {
         } catch (error) { if (!this.closedReason && this.mode === 'cli') await this.exitCli(); throw error; }
       }
       this.emit({ type: 'settings', ids: changes.map(c => c.id) });
-      return results;
+      const order = (id: string) => changes.findIndex(c => c.id === id);
+      return results.sort((a, b) => order(a.id) - order(b.id));
     });
   }
 
@@ -483,6 +715,8 @@ export class BetaflightDriver extends DriverBase implements Driver {
       { id: 'cal.accel', name: 'Accelerometer calibration', part: 'fc', level: 2, seconds: 4, needs: ['level', 'still'], proves: 'The flight controller knows which way is level.' },
       { id: 'cal.compass', name: 'Compass calibration', part: 'compass', level: 2, seconds: 30, needs: [], interactive: true, proves: 'Compass offsets are measured while you turn the aircraft through every direction.' },
       { id: 'fc.restart', name: 'Restart flight controller', part: 'fc', level: 2, seconds: 6, needs: [], proves: 'The flight controller restarted cleanly.' },
+      ...(this.identity.stack === 'inav' ? [{ id: 'servo.check', name: 'Servo check', part: 'motors' as const, level: 0 as const, seconds: 6, needs: [], interactive: true,
+        proves: 'Which servos move, and how far, while you move the sticks or flip the plane/hover switch. Nothing spins.', args: [{ name: 'seconds', type: 'number' as const, min: 1, max: 20, default: 6, unit: 's' }] }] : []),
       { id: 'motor.spin', name: 'Motor spin', part: 'motors', level: 3, seconds: 2, needs: ['propsRemoved', 'areaClear'], proves: 'Which physical motor a number refers to, and which way it turns.',
         args: [{ name: 'motor', type: 'number', min: 1, max: motors, required: true }, { name: 'throttle', type: 'number', min: 3, max: 15, default: 5, unit: '%' }, { name: 'seconds', type: 'number', min: 0.5, max: 3, default: 1, unit: 's' }] },
       { id: 'esc.flash', name: 'Flash ESC firmware', part: 'motors', level: 3, seconds: 90, needs: ['propsRemoved', 'directUsb', 'batteryConnected', 'firmwareMatchesBoard'], interactive: true, proves: 'Each ESC runs the chosen firmware, verified by reading it back.',
@@ -536,6 +770,26 @@ export class BetaflightDriver extends DriverBase implements Driver {
         return this.result(id, failed.length ? false : unknown.length ? null : true,
           failed.length ? `${failed.length} problem${failed.length > 1 ? 's' : ''}: ${failed.map(p => p.summary).join(' ')}` : unknown.length ? `No problems found. ${unknown.length} check${unknown.length > 1 ? 's' : ''} could not be completed.` : 'Everything checked is healthy.',
           parts.map(({ id: check, ok, summary }) => ({ check, ok, summary })));
+      }
+      case 'servo.check': {
+        const seconds = num('seconds'), end = this.now() + seconds * 1000, low: number[] = [], high: number[] = [];
+        ctx.progress?.('Move the sticks and flip the mode switch now');
+        while (this.now() < end) {
+          const payload = await this.request(MSP.SERVO).catch(() => undefined);
+          if (payload) { const r = new Reader(payload); for (let i = 0; r.left >= 2; i++) { const v = r.u16(); low[i] = Math.min(low[i] ?? v, v); high[i] = Math.max(high[i] ?? v, v); } }
+          await sleep(100);
+        }
+        const driven = new Set(splitRules(this.lines.get(`bf.smix.${(this.inav?.current ?? 0) + 1}`)?.value ?? '').map(r => r[0]));
+        if (!driven.size) {
+          // Settings not read yet: the servo rules of the profile in use come first in INAV's servo mixer message.
+          const mix = await this.request(MSP.INAV_SERVO_MIXER, undefined, this.timing.mspMs, true).catch(() => undefined);
+          if (mix) for (const r = new Reader(mix); r.left >= 6;) { const servo = r.u8(); r.skip(1); const rate = r.i16(); r.skip(2); if (rate === 0) break; driven.add(servo); }
+        }
+        const servos = [...high.keys()].filter(i => driven.has(i) || high[i] - low[i] >= 30).map(i => ({ servo: i + 1, low: low[i], high: high[i], moved: high[i] - low[i] >= 30 }));
+        if (!servos.length) return this.result(id, null, high.length ? 'No servo moved, and no servo rules are set.' : 'The flight controller sent no servo positions.', { servos });
+        const still = servos.filter(s => !s.moved);
+        const words = servos.map(s => s.moved ? `servo ${s.servo} moved ${s.low} to ${s.high} µs` : `servo ${s.servo} did not move`).join('; ');
+        return this.result(id, still.length === 0, `${words[0].toUpperCase()}${words.slice(1)}.${still.length ? ' Check its wiring, its rule, and that its input was moved.' : ''}`, { servos });
       }
       case 'settings.snapshot': {
         if (this.loaded !== 'complete') await this.loadSettings(ctx.progress);

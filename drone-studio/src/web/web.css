@@ -132,6 +132,8 @@ select, .lu-text { height: 34px; padding: 0 10px; border: 1px solid var(--ds-bor
 .dg-spin.ccw { animation-direction: reverse; }
 .dg-motor.is-running .dg-spin { animation-duration: 0.55s; }
 .dg-motor.is-running .dg-arrows path { stroke: var(--ds-warning); }
+.dg-motor.is-resting { opacity: 0.38; }
+.dg-tag.dg-side { text-anchor: start; }
 .dg-ghost-arrows path { stroke: var(--ds-warning); stroke-dasharray: 7 7; }
 .dg-ghost { animation-duration: 2.6s; opacity: 0.95; }
 .dg-hub { fill: var(--ds-surface-raised); stroke: var(--ds-border-strong); stroke-width: 1.5; }
@@ -271,6 +273,7 @@ select, .lu-text { height: 34px; padding: 0 10px; border: 1px solid var(--ds-bor
 .lu-rowbtn { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.8fr); align-items: center; gap: 14px; width: 100%; padding: 9px 14px; border: 0; background: none; text-align: left; }
 .lu-rowbtn:hover { background: var(--ds-surface); }
 .lu-rowname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lu-rowgroup { font-weight: 400; color: var(--ds-text-subtle); }
 .lu-rowvalue { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lu-rowopen { padding: 6px 14px 12px; background: var(--ds-surface); }
 .lu-desc { color: var(--ds-text-muted); font-size: 12.5px; max-width: 70ch; }

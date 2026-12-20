@@ -123,6 +123,24 @@ export const PLAYBOOKS: Playbook[] = [
     ],
   },
   {
+    id: 'play.inav-vtol', symptom: 'Set up an INAV VTOL (4+1 quadplane or tilt-rotor)', stacks: ['inav'],
+    words: ['vtol', 'quadplane', '4+1', '4x1', 'tiltrotor', 'tilt', 'rotor', 'transition', 'mixer', 'profile', 'pusher', 'hover', 'plane', 'airplane', 'wing', 'tailsitter'],
+    caution: 'Props off for every bench step. INAV calls its VTOL support lightly tested: hover first, then try transition high up, with plane mode as the way out.',
+    steps: [
+      { do: 'Take a snapshot first.', use: { tool: 'run_test', arguments: { id: 'settings.snapshot' } }, why: 'Armable also backs up by itself before any change, and Put back undoes it.' },
+      { do: 'See what it is now.', use: { tool: 'read', arguments: { ids: ['airframe.layout'] } }, why: 'A VTOL reads as "VTOL · 4 lift + 1 forward" with Plane and Hover modes once both mixer profiles have motors.' },
+      { do: 'Read both mixer profiles.', use: { tool: 'find', arguments: { query: 'mixer profile motor mix servo mix aircraft type' } }, why: 'INAV keeps two: usually 1 flies as the plane and 2 hovers. Each has its own aircraft type, motor mix and servo mix.' },
+      { do: 'Set the aircraft type of each, and link each to its own control profile.', use: { tool: 'propose_change', arguments: { changes: [{ id: 'bf.mixer.1.platform_type', value: 'AIRPLANE' }, { id: 'bf.mixer.2.platform_type', value: 'MULTIROTOR' }, { id: 'bf.mixer.1.mixer_pid_profile_linking', value: 'ON' }, { id: 'bf.mixer.2.mixer_pid_profile_linking', value: 'ON' }] } }, why: 'Linking gives plane and hover separate tuning. A tilt-rotor with three motors hovers as TRICOPTER.' },
+      { do: 'Hover mix: the four lift motors as a quad X, the pusher only during transition.', use: { tool: 'propose_change', arguments: { changes: [{ id: 'bf.mmix.2', value: '1 -1 1 -1 / 1 -1 -1 1 / 1 1 1 1 / 1 1 -1 -1 / -1.2 0 0 0' }] } }, why: 'Motor order is rear right, front right, rear left, front left, then the pusher. -1.2 spins the pusher at 20% while MIXER TRANSITION is on, to build airspeed. Match the order to the wiring.' },
+      { do: 'Plane mix: lift motors stopped, the pusher on the throttle.', use: { tool: 'propose_change', arguments: { changes: [{ id: 'bf.mmix.1', value: '-1 0 0 0 / -1 0 0 0 / -1 0 0 0 / -1 0 0 0 / 1 0 0 0' }] } }, why: '-1 holds each lift motor\'s place so the pusher, motor 5, still counts. 0 would end the list.' },
+      { do: 'Plane servo mix: the control surfaces.', use: { tool: 'propose_change', arguments: { changes: [{ id: 'bf.smix.1', value: '0 0 100 0 / 1 1 100 0 / 2 2 100 0' }] } }, why: 'Servo, input, rate, speed. This is aileron, elevator and rudder on servos 1 to 3; a flying wing mixes roll and pitch on two elevons instead. A tilt-rotor adds a rule with input 38 (mixer transition) to tilt its motors.' },
+      { do: 'Put both on one 3-position switch, in two empty mode slots.', use: { tool: 'propose_change', arguments: { changes: [{ id: 'bf.aux.2', value: '62 2 1300 2100' }, { id: 'bf.aux.3', value: '63 2 1300 1700' }] } }, why: 'Low is plane, middle is hover with the pusher building speed, high is hover. 62 is mixer profile 2, 63 is mixer transition, 2 is AUX3 (channel 7). Use the switch and slots the person has free.' },
+      { do: 'With props off, flip the switch through all three positions while the servo check runs.', use: { tool: 'run_test', arguments: { id: 'servo.check' } }, why: 'Every surface and tilt servo must move, and the right way, in each mode.' },
+      { do: 'Spin each motor to confirm its number, position and direction against the diagram.', use: { tool: 'run_test', arguments: { id: 'motor.spin', args: { motor: 5 } } }, why: 'The diagram fades the motors that do not run in the current mode.' },
+      { do: 'Optional: let return-to-home fly back as a plane and land in hover.', use: { tool: 'propose_change', arguments: { changes: [{ id: 'bf.mixer.1.mixer_automated_switch', value: 'ON' }, { id: 'bf.mixer.2.mixer_automated_switch', value: 'ON' }, { id: 'bf.mixer.2.mixer_switch_trans_timer', value: 30 }] } }, why: 'Three seconds of transition before it switches to plane. The least tested part of INAV VTOL.' },
+    ],
+  },
+  {
     id: 'play.esc-passthrough-off', symptom: 'The ESCs cannot be read', words: ['esc', 'escs', 'passthrough', 'read', 'blheli', 'bluejay', 'cannot', 'timeout', 'no', 'answer'], stacks: AP,
     steps: [
       { do: 'Check passthrough is switched on.', use: { tool: 'read', arguments: { ids: ['param.SERVO_BLH_AUTO', 'param.SERVO_BLH_PORT'] } }, why: 'ArduPilot needs SERVO_BLH_AUTO at 1 and SERVO_BLH_PORT at 0 for USB.' },
@@ -161,11 +179,15 @@ export const REFERENCES: Reference[] = [
   { id: 'ref.bf.osd', title: 'Betaflight OSD', url: 'https://betaflight.com/docs/wiki/app/osd-tab', kind: 'guide', stacks: BF, part: 'osd', words: ['osd', 'display', 'layout', 'elements', 'goggles'] },
   { id: 'ref.esc.am32', title: 'AM32 ESC firmware', url: 'https://github.com/am32-firmware/AM32', kind: 'guide', part: 'motors', words: ['am32', 'esc', 'firmware'] },
   { id: 'ref.bf.blackbox', title: 'Betaflight blackbox', url: 'https://betaflight.com/docs/wiki/guides/current/Black-Box-logging-and-usage', kind: 'guide', stacks: BF, part: 'logging', words: ['blackbox', 'log', 'logs', 'bbl'] },
+  { id: 'ref.inav.vtol', title: 'INAV VTOL setup', url: 'https://github.com/iNavFlight/inav/blob/master/docs/VTOL.md', kind: 'guide', stacks: ['inav'], part: 'motors', words: ['vtol', 'quadplane', 'tilt', 'tiltrotor', 'transition', 'tailsitter', 'pusher', 'hover', 'plane', 'mixer', 'profile'] },
+  { id: 'ref.inav.mixerprofile', title: 'INAV mixer profiles and motor mix', url: 'https://github.com/iNavFlight/inav/blob/master/docs/MixerProfile.md', kind: 'guide', stacks: ['inav'], part: 'motors', words: ['mixer', 'profile', 'mmix', 'smix', 'motor', 'servo', 'mix', 'transition', 'vtol'] },
   { id: 'ref.mav.qgc', title: 'QGroundControl setup', url: 'https://docs.qgroundcontrol.com/master/en/qgc-user-guide/setup_view/setup_view.html', kind: 'guide', stacks: MAV, words: ['qgroundcontrol', 'setup', 'calibration', 'sensors'] },
 ];
 
 /** Words people use, mapped to the words settings and readings use. */
 export const SYNONYMS: Record<string, string[]> = {
+  quadplane: ['vtol', 'mixer'], '4x1': ['vtol', 'mixer'], '4+1': ['vtol', 'mixer'], tiltrotor: ['vtol', 'mixer'], pusher: ['vtol', 'motor', 'mixer'],
+  mmix: ['mixer', 'motor'], smix: ['mixer', 'servo'], servos: ['servo'], elevons: ['servo', 'mixer'], ailerons: ['servo', 'mixer'],
   backwards: ['direction', 'reversed'], reverse: ['direction', 'reversed'], spin: ['direction', 'motor'], rotation: ['direction'],
   shake: ['vibration'], shakes: ['vibration'], wobble: ['vibration'], jello: ['vibration'], buzz: ['vibration'],
   volts: ['voltage'], vbat: ['voltage', 'battery'], lipo: ['battery'], cells: ['battery'],
